@@ -5,7 +5,7 @@ Dashboard privé de sessions karting, rendu d’incrustations GoPro et publicati
 ## Flux vidéo
 
 1. Importer l’export CSV MyChron depuis l’interface pour créer le run.
-2. Associer la vidéo MP4 préparée depuis la source 360 et le ou les fichiers `.OSV` GoPro. L’actualisation du NAS sert à retrouver les médias; elle ne crée pas de run.
+2. Associer la vidéo MP4 préparée depuis la source 360 et le ou les fichiers `.OSV` GoPro.
 3. Générer l’incrustation. Le worker synchronise le CSV sur l’horodatage OSV, produit le GPX puis lance le layout karting avec `gopro-dashboard.py`.
 4. Télécharger le MP4 rendu ou l’envoyer sur la chaîne YouTube autorisée.
 
@@ -13,7 +13,7 @@ Les sources du NAS sont montées en lecture seule. Les CSV importés sont conser
 
 ## Déploiement
 
-Le dépôt GitHub `capic2/dashboard-karting` publie l’image `ghcr.io/capic2/dashboard-karting` à chaque push sur `main`. Le workflow construit l’image, la marque `main` et avec le SHA du commit, puis met à jour le stack Portainer existant (ID 57, endpoint 2) en conservant ses variables d’environnement et en repullant l’image. Les pull requests et les pushs sur `main` passent aussi par le workflow CI qui valide la construction Docker.
+Le dépôt GitHub `capic2/dashboard-karting` publie l’image `ghcr.io/capic2/dashboard-karting` à chaque push sur `main`. Le workflow génère une version `AAAA.MM.JJ.N`, où `N` est le numéro d’exécution GitHub Actions, puis l’intègre à l’image avec le lien vers le commit déployé. Cette version est disponible sur `/api/version` et dans le badge cliquable en bas à droite de l’application. Le workflow marque aussi l’image `main` et avec le SHA du commit, puis met à jour le stack Portainer existant (ID 57, endpoint 2) en conservant ses variables d’environnement et en repullant l’image. Les pull requests et les pushs sur `main` passent aussi par le workflow CI qui valide la construction Docker.
 
 Le workflow de déploiement utilise le secret GitHub Actions `PORTAINER_API_KEY`. Il doit contenir une clé API Portainer autorisée à mettre à jour le stack `dashboard-karting`. Le package GHCR doit être public pour que le moteur Docker Portainer puisse tirer l’image sans identifiants de registre.
 
@@ -37,8 +37,6 @@ corepack pnpm nx youtube-worker backend
 ```
 
 `corepack pnpm nx build` construit les applications et `corepack pnpm nx typecheck frontend` vérifie le frontend. Le serveur Vite relaie déjà les appels `/api` vers `http://localhost:8000`.
-
-Les PR Renovate suivent le workflow du dashboard parapente : elles sont ajoutées au projet GitHub avec les statuts « In progress », « blocked » et « Done ». Le dépôt doit disposer du secret Actions `ADD_TO_PROJECT_PAT`, autorisé à modifier ce projet GitHub.
 
 ## Notes
 

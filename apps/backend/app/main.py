@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import secrets
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -13,22 +14,41 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
 from rq.job import Job
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
-from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, scan_media, serialize_session
+from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, SourceUpdate, YouTubeUploadRequest
+from .schemas import LoginRequest, SessionDetailsUpdate, SourceUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import finish_authorization, is_connected, start_authorization
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
 Base.metadata.create_all(bind=engine)
+# `create_all` does not add columns to an existing SQLite/Postgres table.
+with engine.begin() as connection:
+    columns = {column["name"] for column in inspect(connection).get_columns("karting_sessions")}
+    for column, sql_type in (("run_at", "VARCHAR(40)"), ("track", "VARCHAR(255)")):
+        if column not in columns:
+            connection.exec_driver_sql(f"ALTER TABLE karting_sessions ADD COLUMN {column} {sql_type}")
 settings.output_root.mkdir(parents=True, exist_ok=True)
 settings.import_root.mkdir(parents=True, exist_ok=True)
+
+
+def get_app_version():
+    version = os.getenv("KARTING_DEPLOY_VERSION", "0.1.0").strip() or "0.1.0"
+    parts = version.split(".")
+    build_date = ".".join(parts[:3]) if len(parts) >= 4 else "local"
+    build_number = int(parts[-1]) if parts and parts[-1].isdigit() else 0
+    return {
+        "version": version,
+        "build_date": build_date,
+        "build_number": build_number,
+        "release_notes_url": os.getenv("KARTING_RELEASE_NOTES_URL") or None,
+    }
 
 
 def get_session(db: Session, session_id: str) -> KartingSession:
@@ -53,6 +73,11 @@ def _validate_relpath(value: str, suffixes: set[str]) -> str:
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "dashboard-karting"}
+
+
+@app.get("/api/version")
+def version_info():
+    return get_app_version()
 
 
 @app.post("/api/auth/login")
@@ -84,14 +109,6 @@ def who_am_i(user: str = AuthUser):
     return {"email": user}
 
 
-@app.post("/api/scan")
-def scan(_user: str = AuthUser):
-    try:
-        return scan_media()
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-
 @app.post("/api/import/csv")
 async def import_csv(file: UploadFile = File(...), _user: str = AuthUser, db: Session = Depends(get_db)):
     filename = Path(file.filename or "").name
@@ -111,9 +128,26 @@ async def import_csv(file: UploadFile = File(...), _user: str = AuthUser, db: Se
         id=session_id,
         title=title[:255],
         folder="",
+        run_at=datetime.now(timezone.utc).isoformat(),
         csv_path=f"imports/{session_id}.csv",
     )
     db.add(session)
+    db.commit()
+    return serialize_session(session)
+
+
+@app.patch("/api/sessions/{session_id}/details")
+def update_session_details(session_id: str, payload: SessionDetailsUpdate, _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    run_at = payload.run_at
+    track = payload.track
+    if run_at is not None and (not isinstance(run_at, str) or len(run_at) > 40):
+        raise HTTPException(status_code=422, detail="Date et heure invalides")
+    if track is not None and (not isinstance(track, str) or len(track) > 255):
+        raise HTTPException(status_code=422, detail="Nom du circuit trop long")
+    session.run_at = run_at or None
+    session.track = track.strip() or None if isinstance(track, str) else None
+    session.updated_at = datetime.now(timezone.utc)
     db.commit()
     return serialize_session(session)
 
@@ -127,6 +161,30 @@ def list_sessions(_user: str = AuthUser, db: Session = Depends(get_db)):
 @app.get("/api/sessions/{session_id}")
 def session_detail(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
     return serialize_session(get_session(db, session_id))
+
+
+@app.delete("/api/sessions/{session_id}", status_code=204)
+def delete_session(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    if session.render_status in {"queued", "processing"} or session.youtube_status in {"queued", "uploading"}:
+        raise HTTPException(status_code=409, detail="Annule le rendu ou l’envoi YouTube avant de supprimer ce run")
+
+    output_dir = (settings.output_root / session.id).resolve()
+    output_root = settings.output_root.resolve()
+    if output_root not in output_dir.parents:
+        raise HTTPException(status_code=400, detail="Dossier de rendu invalide")
+    imported_csv = None
+    if session.csv_path == f"imports/{session.id}.csv":
+        imported_csv = (settings.import_root / f"{session.id}.csv").resolve()
+        if settings.import_root.resolve() not in imported_csv.parents:
+            raise HTTPException(status_code=400, detail="Fichier CSV importé invalide")
+
+    db.delete(session)
+    db.commit()
+    shutil.rmtree(output_dir, ignore_errors=True)
+    if imported_csv:
+        imported_csv.unlink(missing_ok=True)
+    return Response(status_code=204)
 
 
 @app.get("/api/sessions/{session_id}/candidates")

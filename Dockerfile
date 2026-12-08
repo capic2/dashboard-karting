@@ -1,16 +1,22 @@
-FROM node:22-alpine AS frontend-build
+FROM node:26-alpine AS frontend-build
+ARG KARTING_DEPLOY_VERSION=0.1.0
+ENV VITE_APP_VERSION=${KARTING_DEPLOY_VERSION}
 WORKDIR /src
-RUN corepack enable
+RUN npm install --global pnpm@9.15.4
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend/package.json apps/frontend/package.json
 RUN pnpm install --frozen-lockfile
 COPY apps/frontend/ apps/frontend/
 RUN pnpm --dir apps/frontend build
 
-FROM python:3.12-slim AS app
+FROM python:3.13-slim AS app
+ARG KARTING_DEPLOY_VERSION=0.1.0
+ARG KARTING_RELEASE_NOTES_URL=
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/backend \
+    KARTING_DEPLOY_VERSION=${KARTING_DEPLOY_VERSION} \
+    KARTING_RELEASE_NOTES_URL=${KARTING_RELEASE_NOTES_URL} \
     GOPRO_OVERLAY_ROOT=/opt/gopro-overlay
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

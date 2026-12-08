@@ -1,15 +1,34 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowDownToLine, Check, ChevronDown, Clapperboard, Film, Gauge,
-  Link2, LoaderCircle, LogOut, Play, RefreshCw, Search, Settings2, Upload,
-  Youtube, Zap,
+  Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
+  Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
+  Trash2, SquarePlay, Zap,
 } from 'lucide-react';
-import { api, type Candidates, type KartingSession } from './api';
+import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
+const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
 
-function Login({ onLogin }: { onLogin: () => void }) {
+function isNewerVersion(candidate: string, current: string) {
+  const candidateParts = candidate.split('.').map(Number);
+  const currentParts = current.split('.').map(Number);
+  if ([...candidateParts, ...currentParts].some(part => !Number.isInteger(part))) return false;
+  for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index++) {
+    const difference = (candidateParts[index] ?? 0) - (currentParts[index] ?? 0);
+    if (difference !== 0) return difference > 0;
+  }
+  return false;
+}
+
+function AppUpdateBanner({ version, onReload }: { version: string; onReload: () => void }) {
+  return <div className="app-update-banner" role="status" aria-live="polite">
+    <div><strong>Nouvelle version disponible</strong><span>La version {version} est prête.</span></div>
+    <button className="primary small" onClick={onReload}><RefreshCw size={14} /> Actualiser</button>
+  </div>;
+}
+
+function Login({ onLogin, appVersion }: { onLogin: () => void; appVersion: AppVersion | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,11 +45,66 @@ function Login({ onLogin }: { onLogin: () => void }) {
       <label>Mot de passe<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
       {error && <div className="form-error">{error}</div>}<button className="primary wide" disabled={loading}>{loading ? 'Connexion…' : 'Ouvrir mon espace'} <ArrowRightIcon /></button>
     </form><div className="login-foot"><span className="live-dot" /> Session locale sécurisée</div>
-  </div></main>;
+  </div>{appVersion && <VersionBadge appVersion={appVersion} />}</main>;
+}
+
+function VersionBadge({ appVersion }: { appVersion: AppVersion }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="version-badge" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      Version {appVersion.version}
+    </button>
+    {open && <div className="modal-backdrop" onClick={() => setOpen(false)}>
+      <section className="version-modal" role="dialog" aria-modal="true" aria-labelledby="version-title" onClick={event => event.stopPropagation()}>
+        <button className="modal-close icon-button" onClick={() => setOpen(false)} aria-label="Fermer">×</button>
+        <div className="eyebrow">INFORMATIONS DE VERSION</div>
+        <h2 id="version-title">Version {appVersion.version}</h2>
+        <p>Déployée le {appVersion.build_date} · build {appVersion.build_number}</p>
+        {appVersion.release_notes_url
+          ? <a href={appVersion.release_notes_url} target="_blank" rel="noreferrer">Voir le commit ↗</a>
+          : <p>Aucun récapitulatif n’est disponible pour cette version.</p>}
+      </section>
+    </div>}
+  </>;
 }
 
 function FlagIcon() { return <span className="checkered" aria-hidden="true">▧</span>; }
 function ArrowRightIcon() { return <span aria-hidden="true">↗</span>; }
+
+function localDateTime(value: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function formatDuration(seconds: number | null) {
+  if (seconds == null || !Number.isFinite(seconds)) return 'Durée —';
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainingSeconds = total % 60;
+  return `Durée ${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function RunDetails({ session, onSaved, onError }: { session: KartingSession; onSaved: (updated: KartingSession) => void; onError: (message: string) => void }) {
+  const [runAt, setRunAt] = useState(localDateTime(session.run_at));
+  const [track, setTrack] = useState(session.track ?? '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setRunAt(localDateTime(session.run_at)); setTrack(session.track ?? ''); }, [session.id, session.run_at, session.track]);
+  async function save() {
+    setSaving(true);
+    try { onSaved(await api.sessionDetails(session.id, { run_at: runAt ? new Date(runAt).toISOString() : null, track })); }
+    catch (error) { onError((error as Error).message); }
+    finally { setSaving(false); }
+  }
+  return <div className="panel run-details"><div className="panel-heading compact"><div><div className="eyebrow">INFORMATIONS DU RUN</div><h2>Date, heure <span>et circuit</span></h2></div></div><div className="run-detail-fields">
+    <label><span><CalendarDays size={13} /> DATE ET HEURE</span><input type="datetime-local" value={runAt} onChange={event => setRunAt(event.target.value)} /></label>
+    <label><span><MapPin size={13} /> CIRCUIT</span><input value={track} onChange={event => setTrack(event.target.value)} placeholder="Ex. Le Mans Karting" maxLength={255} /></label>
+    <button className="secondary small" onClick={save} disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Enregistrer</button>
+  </div></div>;
+}
 
 function App() {
   const [user, setUser] = useState<string | null>(null);
@@ -40,7 +114,7 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
-  const [scanBusy, setScanBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
   const [savingSources, setSavingSources] = useState(false);
@@ -49,6 +123,8 @@ function App() {
   const [youtubeDescription, setYoutubeDescription] = useState('');
   const [youtubePrivacy, setYoutubePrivacy] = useState('private');
   const [loading, setLoading] = useState(true);
+  const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
+  const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
 
   const load = useCallback(async () => {
@@ -63,6 +139,20 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const checkVersion = () => api.version().then(version => {
+      if (!active) return;
+      setAppVersion(version);
+      setAvailableVersion(isNewerVersion(version.version, clientVersion) ? version.version : null);
+    }).catch(() => {
+      if (active) setAppVersion(null);
+    });
+    void checkVersion();
+    const timer = window.setInterval(checkVersion, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
     api.me().then(result => { setUser(result.email); load(); }).catch(() => { setUser(null); setLoading(false); });
   }, [load]);
 
@@ -74,8 +164,21 @@ function App() {
 
   useEffect(() => {
     if (!selected) { setCandidates(null); return; }
-    api.candidates(selected.id).then(setCandidates).catch(e => setToast((e as Error).message));
+    let active = true;
+    api.candidates(selected.id).then(async found => {
+      if (!active) return;
+      setCandidates(found);
+      if (!selected.osv_paths.length && found.osvs[0]) {
+        const updated = await api.sources(selected.id, {
+          video_path: selected.video_path,
+          osv_paths: [found.osvs[0].path],
+          csv_path: selected.csv_path,
+        });
+        if (active) setSessions(rows => rows.map(row => row.id === updated.id ? updated : row));
+      }
+    }).catch(e => { if (active) setToast((e as Error).message); });
     setYoutubeTitle(selected.youtube_title || selected.title);
+    return () => { active = false; };
   }, [selectedId]);
 
   useEffect(() => {
@@ -85,12 +188,6 @@ function App() {
   }, [load]);
 
   const filtered = useMemo(() => sessions.filter(item => item.title.toLowerCase().includes(search.toLowerCase())), [sessions, search]);
-
-  async function scan() {
-    setScanBusy(true);
-    try { const result = await api.scan(); await load(); if (selected) setCandidates(await api.candidates(selected.id)); setToast(`${result.videos_scanned} vidéo(s) trouvée(s) sur le NAS · importe un CSV pour créer un run`); }
-    catch (e) { setToast((e as Error).message); } finally { setScanBusy(false); }
-  }
 
   async function importCsv(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -113,6 +210,18 @@ function App() {
     catch (e) { setToast((e as Error).message); } finally { setSavingSources(false); }
   }
 
+  async function deleteSession(session: KartingSession) {
+    const title = session.title.replaceAll('_', ' ');
+    if (!window.confirm(`Supprimer le run « ${title} » ? Le CSV importé et le rendu local seront supprimés. Les fichiers source du NAS et une éventuelle vidéo YouTube resteront en place.`)) return;
+    setDeletingId(session.id);
+    try {
+      await api.deleteSession(session.id);
+      await load();
+      setToast(`Run « ${title} » supprimé`);
+    } catch (e) { setToast((e as Error).message); }
+    finally { setDeletingId(null); }
+  }
+
   async function render() {
     if (!selected) return;
     try { await api.render(selected.id); await load(); setToast('Rendu ajouté à la file'); }
@@ -130,10 +239,11 @@ function App() {
     catch (e) { setToast((e as Error).message); }
   }
 
-  if (!user) return <Login onLogin={() => { setLoading(true); api.me().then(r => { setUser(r.email); load(); }).catch(() => setLoading(false)); }} />;
+  if (!user) return <Login appVersion={appVersion} onLogin={() => { setLoading(true); api.me().then(r => { setUser(r.email); load(); }).catch(() => setLoading(false)); }} />;
   if (loading) return <div className="boot"><LoaderCircle className="spin" /> Chargement de l’espace karting</div>;
 
   return <div className="app-shell">
+    {availableVersion && <AppUpdateBanner version={availableVersion} onReload={() => window.location.reload()} />}
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
@@ -142,7 +252,7 @@ function App() {
       <div className="sidebar-spacer" />
       <div className="integrations">
         <div className="integration-head"><span>INTÉGRATIONS</span><Settings2 size={14} /></div>
-        <div className="integration-row"><span className="integration-icon"><Youtube size={15} /></span><span>YouTube</span><span className={`connection ${connected ? 'on' : ''}`}>{connected ? 'Connecté' : 'À connecter'}</span></div>
+        <div className="integration-row"><span className="integration-icon"><SquarePlay size={15} /></span><span>YouTube</span><span className={`connection ${connected ? 'on' : ''}`}>{connected ? 'Connecté' : 'À connecter'}</span></div>
         {!connected && <button className="connect-link" onClick={connectYoutube}>Connecter la chaîne <ArrowRightIcon /></button>}
       </div>
       <div className="profile"><div className="avatar">{user.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><b>{user}</b><span>Compte personnel</span></div><button title="Déconnexion" className="icon-button" onClick={async () => { await api.logout(); setUser(null); }}><LogOut size={16} /></button></div>
@@ -151,26 +261,33 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       <div className="content-wrap">
-        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><button className="secondary" onClick={scan} disabled={scanBusy}>{scanBusy ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={14} />} Actualiser les médias NAS</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
+        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
           <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
           <div className="stat-card"><span className="stat-icon amber"><Zap size={16} /></span><div><small>RENDU EN COURS</small><strong>{sessions.filter(s => ['queued', 'processing'].includes(s.render_status)).length.toString().padStart(2, '0')}</strong></div><span className="stat-foot">file vidéo</span></div>
-          <div className="stat-card"><span className="stat-icon violet"><Youtube size={16} /></span><div><small>YOUTUBE</small><strong>{connected ? 'ON' : '—'}</strong></div><span className="stat-foot">{connected ? 'chaîne autorisée' : 'à connecter'}</span></div>
+          <div className="stat-card"><span className="stat-icon violet"><SquarePlay size={16} /></span><div><small>YOUTUBE</small><strong>{connected ? 'ON' : '—'}</strong></div><span className="stat-foot">{connected ? 'chaîne autorisée' : 'à connecter'}</span></div>
         </section>
 
         <section className="session-layout">
           <div className="session-list-panel panel">
-            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div><button className="icon-button" onClick={scan} title="Actualiser les médias NAS"><RefreshCw size={15} /></button></div>
+            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div></div>
             <div className="search-box"><Search size={16} /><input placeholder="Rechercher une session…" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <div className="session-list">
-              {filtered.map((item, index) => <button key={item.id} className={`session-card ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => setSelectedId(item.id)}>
-                <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || (item.csv_path?.startsWith('imports/') ? 'CSV MyChron importé' : 'Dossier racine')}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} /></button>)}
+              {filtered.map((item, index) => <div key={item.id} className={`session-row ${selected?.id === item.id ? 'selected' : ''}`}>
+                <button className="session-card" onClick={() => setSelectedId(item.id)}>
+                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span className="run-meta"><span><CalendarDays size={11} /> {item.run_at ? new Date(item.run_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Date à renseigner'}</span><span><MapPin size={11} /> {item.track || 'Circuit à renseigner'}</span><span><Timer size={11} /> {formatDuration(item.video_duration_seconds)}</span></span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
+                </button>
+                <button className="icon-button delete-session" onClick={() => deleteSession(item)} disabled={deletingId === item.id || isBusy(item)} title={isBusy(item) ? 'Annule le rendu ou l’envoi en cours avant de supprimer' : 'Supprimer le run'} aria-label={`Supprimer ${item.title.replaceAll('_', ' ')}`}>
+                  {deletingId === item.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}
+                </button>
+              </div>)}
               {!filtered.length && <div className="empty-list"><div className="empty-graphic"><Film size={25} /></div><b>Aucun run importé</b><span>Choisis un export CSV MyChron pour créer ton premier run.</span><button className="secondary small" onClick={() => csvInput.current?.click()}>Importer un CSV</button></div>}
             </div>
             <div className="library-foot"><span className="live-dot" /> Lecture depuis le serveur média</div>
           </div>
 
           {selected ? <div className="detail-column">
+            <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
             <div className="video-panel panel">
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">SESSION VIDÉO</span></div><button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
               {selected.video_url ? <video key={selected.id + selected.video_path} className="video-player" controls preload="metadata" src={selected.video_url} /> : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Choisis un fichier vidéo dans les sources de la session.</span></div>}
@@ -181,22 +298,21 @@ function App() {
               {!candidates ? <div className="subtle">Chargement des fichiers de session…</div> : <div className="source-grid">
                 <label className="source-field"><span><Film size={14} /> VIDÉO MP4</span><select value={selected.video_path ?? ''} onChange={e => saveSources(e.target.value || null, selected.osv_paths, selected.csv_path)}><option value="">Sélectionner une vidéo</option>{candidates.videos.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
                 <label className="source-field"><span><Activity size={14} /> CSV MYCHRON</span><select value={selected.csv_path ?? ''} onChange={e => saveSources(selected.video_path, selected.osv_paths, e.target.value || null)}><option value="">Sélectionner un export CSV</option>{candidates.csvs.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <label className="source-field"><span><Zap size={14} /> FICHIER(S) OSV</span><select value={selected.osv_paths[0] ?? ''} onChange={e => saveSources(selected.video_path, e.target.value ? [e.target.value] : [], selected.csv_path)}><option value="">Sélectionner un fichier OSV</option>{candidates.osvs.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <div className="sync-hint"><Link2 size={14} /><span>L’horodatage OSV cale automatiquement le CSV MyChron sur la vidéo.</span></div>
+                <div className="sync-hint"><Link2 size={14} /><span>Le fichier OSV du dossier est associé automatiquement pour synchroniser le CSV MyChron.</span></div>
               </div>}
             </div>
 
             <div className="action-grid">
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
                 {['queued', 'processing'].includes(selected.render_status) ? <div className="job-state"><div className="job-line"><span>{selected.render_message || 'Rendu en cours'}</span><strong>{selected.render_progress}%</strong></div><div className="progress"><i style={{ width: `${Math.max(4, selected.render_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelRender(selected.id).then(load)}>Annuler le rendu</button></div>
-                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><Youtube size={14} /> Envoyer sur YouTube</button></div>
+                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><SquarePlay size={14} /> Envoyer sur YouTube</button></div>
                     : <button className="primary action-button" onClick={render} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer le rendu' : 'Générer le rendu'} <ArrowRightIcon /></button>}
                 {selected.render_status === 'failed' && <div className="inline-error">{selected.render_message}</div>}
               </div>
-              <div className="panel youtube-card"><div className="action-icon red"><Youtube size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
+              <div className="panel youtube-card"><div className="action-icon red"><SquarePlay size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
                 {selected.youtube_status === 'uploading' || selected.youtube_status === 'queued' ? <div className="job-state"><div className="job-line"><span>{selected.youtube_status === 'queued' ? 'En attente d’envoi' : 'Envoi en cours'}</span><strong>{selected.youtube_progress}%</strong></div><div className="progress red-progress"><i style={{ width: `${Math.max(4, selected.youtube_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelUpload(selected.id).then(load)}>Annuler l’envoi</button></div>
                   : selected.youtube_status === 'uploaded' && selected.youtube_video_id ? <div className="render-ready"><span className="status-ok"><Check size={13} /> EN LIGNE</span><a className="secondary small" href={`https://www.youtube.com/watch?v=${selected.youtube_video_id}`} target="_blank" rel="noreferrer">Voir la vidéo ↗</a></div>
-                    : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><Youtube size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
+                    : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><SquarePlay size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
               </div>
             </div>
@@ -205,7 +321,8 @@ function App() {
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>
     </main>
-    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><Youtube size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
+    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
+    {appVersion && <VersionBadge appVersion={appVersion} />}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast}<span>×</span></button>}
   </div>;
 }

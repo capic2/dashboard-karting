@@ -2,7 +2,10 @@ export interface KartingSession {
   id: string;
   title: string;
   folder: string;
+  run_at: string | null;
+  track: string | null;
   video_path: string | null;
+  video_duration_seconds: number | null;
   osv_paths: string[];
   csv_path: string | null;
   video_url: string | null;
@@ -23,6 +26,13 @@ export interface Candidates {
   videos: { path: string; name: string }[];
   osvs: { path: string; name: string }[];
   csvs: { path: string; name: string }[];
+}
+
+export interface AppVersion {
+  version: string;
+  build_date: string;
+  build_number: number;
+  release_notes_url?: string | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -51,15 +61,18 @@ async function uploadCsv(file: File): Promise<KartingSession> {
 }
 
 export const api = {
+  version: () => request<AppVersion>('/api/version', { cache: 'no-store' }),
   me: () => request<{ email: string }>('/api/auth/me'),
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
-  scan: () => request<{ videos_scanned: number }>('/api/scan', { method: 'POST' }),
+  deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
   importCsv: uploadCsv,
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),
   sources: (id: string, data: { video_path: string | null; osv_paths: string[]; csv_path: string | null }) =>
     request<KartingSession>(`/api/sessions/${id}/sources`, { method: 'PATCH', body: JSON.stringify(data) }),
+  sessionDetails: (id: string, data: { run_at: string | null; track: string | null }) =>
+    request<KartingSession>(`/api/sessions/${id}/details`, { method: 'PATCH', body: JSON.stringify(data) }),
   render: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'POST' }),
   cancelRender: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'DELETE' }),
   youtube: () => request<{ connected: boolean; channel: string | null }>('/api/youtube/status'),
