@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "defaultBase": "main",
+  "parallel": 5,
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "production": [
+      "default",
+      "!{projectRoot}/**/*.spec.ts",
+      "!{projectRoot}/**/*.spec.tsx",
+      "!{projectRoot}/**/*.test.ts",
+      "!{projectRoot}/**/*.pyc",
+      "!{projectRoot}/**/__pycache__/**/*",
+      "!{projectRoot}/.venv/**/*",
+      "!{projectRoot}/venv/**/*"
+    ],
+    "sharedGlobals": ["{workspaceRoot}/.env"],
+    "packageFiles": [
+      "{projectRoot}/package.json",
+      "{projectRoot}/package-lock.json",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-lock.yaml"
+    ],
+    "pythonDependencies": ["{projectRoot}/requirements.txt"]
+  },
+  "targetDefaults": {
+    "build": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["production", "^production", "packageFiles", "pythonDependencies"]
+    },
+    "typecheck": {
+      "cache": true,
+      "inputs": ["production", "packageFiles"]
+    },
+    "serve": {
+      "cache": false
+    }
+  }
+}

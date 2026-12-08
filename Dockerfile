@@ -1,9 +1,11 @@
 FROM node:22-alpine AS frontend-build
-WORKDIR /src/frontend
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
-RUN npm run build
+WORKDIR /src
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/frontend/package.json apps/frontend/package.json
+RUN pnpm install --frozen-lockfile
+COPY apps/frontend/ apps/frontend/
+RUN pnpm --dir apps/frontend build
 
 FROM python:3.12-slim AS app
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -17,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.txt ./requirements.txt
+COPY apps/backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 ARG GOPRO_OVERLAY_REF=b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268
@@ -25,9 +27,9 @@ RUN git clone --filter=blob:none https://github.com/capic2/gopro-dashboard-overl
     && git -C /opt/gopro-overlay checkout "${GOPRO_OVERLAY_REF}" \
     && pip install --no-cache-dir -e '/opt/gopro-overlay[cairo]'
 
-COPY backend/ /app/backend/
+COPY apps/backend/ /app/backend/
 COPY database_backup.sh /app/database_backup.sh
-COPY --from=frontend-build /src/frontend/dist/ /app/backend/app/static/
+COPY --from=frontend-build /src/apps/frontend/dist/ /app/backend/app/static/
 RUN mkdir -p /data /outputs
 
 EXPOSE 8000
