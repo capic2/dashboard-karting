@@ -5,6 +5,9 @@ export interface KartingSession {
   run_at: string | null;
   track: string | null;
   video_path: string | null;
+  youtube_source_url: string | null;
+  layout_id: string;
+  gpx_offset_seconds: number;
   duration_seconds: number | null;
   osv_paths: string[];
   csv_path: string | null;
@@ -35,6 +38,14 @@ export interface AppVersion {
   release_notes_url?: string | null;
 }
 
+export interface TelemetryPoint {
+  timestamp: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  elevation: number | null;
+  values: Record<string, number | string>;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -60,6 +71,16 @@ async function uploadCsv(file: File): Promise<KartingSession> {
   return response.json() as Promise<KartingSession>;
 }
 
+async function uploadYoutubeCookies(file: File): Promise<void> {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await fetch('/api/youtube/download-cookies', { method: 'POST', credentials: 'same-origin', body: form });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? `Erreur ${response.status}`);
+  }
+}
+
 export const api = {
   version: () => request<AppVersion>('/api/version', { cache: 'no-store' }),
   me: () => request<{ email: string }>('/api/auth/me'),
@@ -73,10 +94,15 @@ export const api = {
     request<KartingSession>(`/api/sessions/${id}/sources`, { method: 'PATCH', body: JSON.stringify(data) }),
   sessionDetails: (id: string, data: { run_at: string | null; track: string | null }) =>
     request<KartingSession>(`/api/sessions/${id}/details`, { method: 'PATCH', body: JSON.stringify(data) }),
-  render: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'POST' }),
+  render: (id: string, data?: { publish_to_youtube: boolean; title?: string; description?: string; privacy?: string }) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'POST', body: JSON.stringify(data ?? { publish_to_youtube: false }) }),
   cancelRender: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'DELETE' }),
+  overlayLayouts: () => request<{ layouts: { id: string; name: string }[] }>('/api/overlay/layouts'),
+  telemetry: (id: string) => request<{ start_time: string | null; points: TelemetryPoint[]; gpx_offset_seconds: number }>(`/api/sessions/${id}/telemetry`),
+  videoOverlay: (id: string, data: { youtube_source_url: string | null; layout_id: string; gpx_offset_seconds: number }) =>
+    request<KartingSession>(`/api/sessions/${id}/video-overlay`, { method: 'PATCH', body: JSON.stringify(data) }),
   youtube: () => request<{ connected: boolean; channel: string | null }>('/api/youtube/status'),
   youtubeAuthorize: () => request<{ url: string }>('/api/youtube/authorize'),
+  youtubeCookies: uploadYoutubeCookies,
   upload: (id: string, data: { title: string; description: string; privacy: string }) =>
     request<KartingSession>(`/api/sessions/${id}/youtube`, { method: 'POST', body: JSON.stringify(data) }),
   cancelUpload: (id: string) => request<KartingSession>(`/api/sessions/${id}/youtube`, { method: 'DELETE' }),

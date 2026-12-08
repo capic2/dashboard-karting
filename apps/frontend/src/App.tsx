@@ -6,6 +6,7 @@ import {
   Trash2, SquarePlay, Zap,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
+import { YoutubeOverlayPreview } from './YoutubeOverlayPreview';
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
@@ -117,7 +118,14 @@ function App() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
+  const cookieInput = useRef<HTMLInputElement>(null);
   const [savingSources, setSavingSources] = useState(false);
+  const [youtubeSourceUrl, setYoutubeSourceUrl] = useState('');
+  const [overlayOffset, setOverlayOffset] = useState('0');
+  const [layoutId, setLayoutId] = useState('layout_karting_1080.xml');
+  const [layouts, setLayouts] = useState<{ id: string; name: string }[]>([]);
+  const [telemetryPoints, setTelemetryPoints] = useState<import('./api').TelemetryPoint[]>([]);
+  const [savingOverlay, setSavingOverlay] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [youtubeTitle, setYoutubeTitle] = useState('');
   const [youtubeDescription, setYoutubeDescription] = useState('');
@@ -178,8 +186,22 @@ function App() {
       }
     }).catch(e => { if (active) setToast((e as Error).message); });
     setYoutubeTitle(selected.youtube_title || selected.title);
+    setYoutubeSourceUrl(selected.youtube_source_url || '');
+    setOverlayOffset(String(selected.gpx_offset_seconds ?? 0));
+    setLayoutId(selected.layout_id || 'layout_karting_1080.xml');
     return () => { active = false; };
   }, [selectedId]);
+
+  useEffect(() => {
+    void api.overlayLayouts().then(result => setLayouts(result.layouts)).catch(error => setToast((error as Error).message));
+  }, []);
+
+  useEffect(() => {
+    if (!selected || !selected.csv_path || !selected.osv_paths.length) { setTelemetryPoints([]); return; }
+    let active = true;
+    api.telemetry(selected.id).then(result => { if (active) setTelemetryPoints(result.points); }).catch(() => { if (active) setTelemetryPoints([]); });
+    return () => { active = false; };
+  }, [selected?.id, selected?.csv_path, selected?.osv_paths.length]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -216,6 +238,21 @@ function App() {
     catch (e) { setToast((e as Error).message); } finally { setSavingSources(false); }
   }
 
+  async function saveVideoOverlay() {
+    if (!selected) return;
+    setSavingOverlay(true);
+    try {
+      const updated = await api.videoOverlay(selected.id, {
+        youtube_source_url: youtubeSourceUrl.trim() || null,
+        layout_id: layoutId,
+        gpx_offset_seconds: Number(overlayOffset) || 0,
+      });
+      setSessions(rows => rows.map(row => row.id === updated.id ? updated : row));
+      setToast('Source YouTube et layout enregistrés');
+    } catch (error) { setToast((error as Error).message); }
+    finally { setSavingOverlay(false); }
+  }
+
   async function deleteSession(session: KartingSession) {
     const title = session.title.replaceAll('_', ' ');
     if (!window.confirm(`Supprimer le run « ${title} » ? Le CSV importé et le rendu local seront supprimés. Les fichiers source du NAS et une éventuelle vidéo YouTube resteront en place.`)) return;
@@ -230,7 +267,7 @@ function App() {
 
   async function render() {
     if (!selected) return;
-    try { await api.render(selected.id); await load(); setToast('Rendu ajouté à la file'); }
+    try { await api.render(selected.id, { publish_to_youtube: false }); await load(); setToast('Rendu ajouté à la file'); }
     catch (e) { setToast((e as Error).message); }
   }
 
@@ -239,9 +276,26 @@ function App() {
     catch (e) { setToast((e as Error).message); }
   }
 
+  async function uploadCookies(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try { await api.youtubeCookies(file); setToast('Cookies YouTube enregistrés de façon chiffrée'); }
+    catch (error) { setToast((error as Error).message); }
+  }
+
   async function upload() {
     if (!selected) return;
-    try { await api.upload(selected.id, { title: youtubeTitle, description: youtubeDescription, privacy: youtubePrivacy }); setUploadOpen(false); await load(); setToast('Envoi YouTube ajouté à la file'); }
+    try {
+      if (selected.render_status !== 'completed' && selected.youtube_source_url) {
+        await api.render(selected.id, { publish_to_youtube: true, title: youtubeTitle, description: youtubeDescription, privacy: youtubePrivacy });
+        setToast('Export composé puis publication YouTube ajoutés à la file');
+      } else {
+        await api.upload(selected.id, { title: youtubeTitle, description: youtubeDescription, privacy: youtubePrivacy });
+        setToast('Envoi YouTube ajouté à la file');
+      }
+      setUploadOpen(false); await load();
+    }
     catch (e) { setToast((e as Error).message); }
   }
 
@@ -296,8 +350,17 @@ function App() {
             <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
             <div className="video-panel panel">
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">SESSION VIDÉO</span></div><button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
-              {selected.video_url ? <video key={selected.id + selected.video_path} className="video-player" controls preload="metadata" src={selected.video_url} /> : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Choisis un fichier vidéo dans les sources de la session.</span></div>}
-              <div className="video-meta"><span><Film size={13} /> {selected.video_path?.split('/').pop() ?? 'Vidéo manquante'}</span><span><Activity size={13} /> Sync OSV + MyChron</span></div>
+              {selected.youtube_source_url
+                ? <YoutubeOverlayPreview key={selected.id + selected.youtube_source_url} url={selected.youtube_source_url} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layoutName={layoutId} />
+                : selected.video_url ? <video key={selected.id + selected.video_path} className="video-player" controls preload="metadata" src={selected.video_url} /> : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Colle une URL YouTube ou choisis un fichier vidéo dans les sources.</span></div>}
+              <div className="video-meta"><span><Film size={13} /> {selected.youtube_source_url ? 'Source YouTube · aperçu synchronisé MyChron' : selected.video_path?.split('/').pop() ?? 'Vidéo manquante'}</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
+              <div className="overlay-config">
+                <label><span>URL DE LA VIDÉO YOUTUBE</span><input value={youtubeSourceUrl} onChange={event => setYoutubeSourceUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" /></label>
+                <label><span>LAYOUT</span><select value={layoutId} onChange={event => setLayoutId(event.target.value)}>{layouts.map(layout => <option key={layout.id} value={layout.id}>{layout.name}</option>)}</select></label>
+                <label><span>DÉCALAGE DE SYNCHRO (S)</span><input type="number" step="0.1" value={overlayOffset} onChange={event => setOverlayOffset(event.target.value)} /></label>
+                <button className="secondary small" onClick={saveVideoOverlay} disabled={savingOverlay}>{savingOverlay ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
+                <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
+              </div>
             </div>
 
             <div className="panel source-panel"><div className="panel-heading compact"><div><div className="eyebrow">SOURCES DE DONNÉES</div><h2>Synchronisation <span>des fichiers</span></h2></div>{savingSources && <span className="saving"><LoaderCircle className="spin" size={13} /> Enregistrement</span>}</div>
@@ -312,11 +375,11 @@ function App() {
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
                 {['queued', 'processing'].includes(selected.render_status) ? <div className="job-state"><div className="job-line"><span>{selected.render_message || 'Rendu en cours'}</span><strong>{selected.render_progress}%</strong></div><div className="progress"><i style={{ width: `${Math.max(4, selected.render_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelRender(selected.id).then(load)}>Annuler le rendu</button></div>
                   : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><SquarePlay size={14} /> Envoyer sur YouTube</button></div>
-                    : <button className="primary action-button" onClick={render} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer le rendu' : 'Générer le rendu'} <ArrowRightIcon /></button>}
+                    : <button className="primary action-button" onClick={selected.youtube_source_url && connected ? () => setUploadOpen(true) : render} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer l’export' : selected.youtube_source_url && connected ? 'Exporter et publier sur YouTube' : 'Générer le rendu'} <ArrowRightIcon /></button>}
                 {selected.render_status === 'failed' && <div className="inline-error">{selected.render_message}</div>}
               </div>
               <div className="panel youtube-card"><div className="action-icon red"><SquarePlay size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
-                {selected.youtube_status === 'uploading' || selected.youtube_status === 'queued' ? <div className="job-state"><div className="job-line"><span>{selected.youtube_status === 'queued' ? 'En attente d’envoi' : 'Envoi en cours'}</span><strong>{selected.youtube_progress}%</strong></div><div className="progress red-progress"><i style={{ width: `${Math.max(4, selected.youtube_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelUpload(selected.id).then(load)}>Annuler l’envoi</button></div>
+                {selected.youtube_status === 'uploading' || selected.youtube_status === 'queued' ? <div className="job-state"><div className="job-line"><span>{selected.youtube_status === 'queued' && selected.youtube_source_url && ['queued', 'processing'].includes(selected.render_status) ? 'Export vidéo avant publication' : selected.youtube_status === 'queued' ? 'En attente d’envoi' : 'Envoi en cours'}</span><strong>{selected.youtube_progress}%</strong></div><div className="progress red-progress"><i style={{ width: `${Math.max(4, selected.youtube_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelUpload(selected.id).then(load)}>Annuler l’envoi</button></div>
                   : selected.youtube_status === 'uploaded' && selected.youtube_video_id ? <div className="render-ready"><span className="status-ok"><Check size={13} /> EN LIGNE</span><a className="secondary small" href={`https://www.youtube.com/watch?v=${selected.youtube_video_id}`} target="_blank" rel="noreferrer">Voir la vidéo ↗</a></div>
                     : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><SquarePlay size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
@@ -327,7 +390,7 @@ function App() {
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>
     </main>
-    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
+    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{selected.render_status === 'completed' ? 'Préparer l’envoi' : 'Exporter et publier'}</h2><p className="modal-sub">{selected.render_status === 'completed' ? 'La vidéo incrustée sera envoyée sur la chaîne autorisée.' : 'La vidéo YouTube source sera téléchargée, incrustée, puis publiée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> {selected.render_status === 'completed' ? 'Mettre en file d’envoi' : 'Lancer l’export et l’envoi'}</button></div></div></div>}
     {appVersion && <VersionBadge appVersion={appVersion} />}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast}<span>×</span></button>}
   </div>;

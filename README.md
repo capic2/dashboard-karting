@@ -5,9 +5,9 @@ Dashboard privé de sessions karting, rendu d’incrustations GoPro et publicati
 ## Flux vidéo
 
 1. Importer l’export CSV MyChron depuis l’interface pour créer le run.
-2. Associer la vidéo MP4 préparée depuis la source 360 et le ou les fichiers `.OSV` GoPro.
-3. Générer l’incrustation. Le worker synchronise le CSV sur l’horodatage OSV, produit le GPX puis lance le layout karting avec `gopro-dashboard.py`.
-4. Télécharger le MP4 rendu ou l’envoyer sur la chaîne YouTube autorisée.
+2. Associer le ou les fichiers `.OSV` GoPro, puis coller l’URL YouTube de la vidéo source. Les vidéos privées ou non répertoriées nécessitent un export de cookies YouTube au format Netscape; les cookies sont chiffrés dans SQLite avec la clé `KARTING_JWT_SECRET`.
+3. Lire la vidéo dans l’aperçu : l’overlay karting suit le temps YouTube et affiche la télémétrie MyChron. Choisir le layout et régler le décalage de synchronisation avant d’enregistrer la configuration.
+4. « Exporter et publier sur YouTube » télécharge la source, synchronise le CSV sur l’horodatage OSV, produit le GPX, génère la vidéo incrustée avec le layout choisi puis envoie automatiquement le MP4 final sur la chaîne YouTube autorisée. Le téléchargement local et l’envoi manuel restent disponibles.
 
 Les sources du NAS sont montées en lecture seule. Les CSV importés sont conservés dans le volume de données de l’application (`/data/imports`); la base SQLite karting et les rendus ont leurs propres dossiers. Le Redis et les réseaux Docker du dashboard parapente sont réutilisés, avec des files de travaux `karting_*` séparées.
 
@@ -43,4 +43,5 @@ corepack pnpm nx youtube-worker backend
 - L’outil d’incrustation karting est épinglé à la révision `b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268` du dépôt `capic2/gopro-dashboard-overlay`.
 - Le CSV MyChron et un OSV sont requis pour générer un rendu. Quand plusieurs OSV sont associés, le premier sert d’ancre d’horodatage pour le convertisseur MyChron.
 - Les rendus sont encodés en MP4 1080p avec le layout `layout_karting_1080.xml`.
+- Les layouts karting sont dans `apps/backend/app/layouts/`; la sélection et le décalage MyChron sont enregistrés pour chaque session.
 - Le premier envoi YouTube doit autoriser l’application pour le compte/chaîne voulu; le jeton OAuth est chiffré dans SQLite avec la clé dérivée de `KARTING_JWT_SECRET`.

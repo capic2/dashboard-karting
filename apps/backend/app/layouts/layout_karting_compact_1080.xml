@@ -1,0 +1,8 @@
+<layout>
+  <frame x="1480" y="780" width="380" height="220" cr="24" bg="8,14,12,205" outline="200,240,100,220">
+    <component type="rpm_bar" x="22" y="20" width="330" height="42" segments="15" max_rpm="15000" size="16" show_label="true" name="rpm_bar_compact" />
+    <component type="metric" metric="speed" units="kph" dp="0" size="62" x="24" y="94" align="left" name="speed_compact" />
+    <component type="metric_unit" metric="speed" units="kph" size="24" x="155" y="120" align="left" name="speed_unit_compact">{:~P}</component>
+    <component type="lap_chronometer" x="195" y="88" width="160" height="70" size="16" show_lap_number="true" name="lap_clock_compact" />
+  </frame>
+</layout>
