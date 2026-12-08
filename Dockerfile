@@ -7,7 +7,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/frontend/ apps/frontend/
 RUN pnpm --dir apps/frontend build
 
-FROM python:3.12-slim AS app
+FROM python:3.15-slim AS app
 ARG KARTING_DEPLOY_VERSION=0.1.0
 ARG KARTING_RELEASE_NOTES_URL=
 ENV PYTHONDONTWRITEBYTECODE=1 \
