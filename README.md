@@ -38,8 +38,6 @@ corepack pnpm nx youtube-worker backend
 
 `corepack pnpm nx build` construit les applications et `corepack pnpm nx typecheck frontend` vérifie le frontend. Le serveur Vite relaie déjà les appels `/api` vers `http://localhost:8000`.
 
-Les PR Renovate suivent le workflow du dashboard parapente : elles sont ajoutées au projet GitHub avec les statuts « In progress », « blocked » et « Done ». Le dépôt doit disposer du secret Actions `ADD_TO_PROJECT_PAT`, autorisé à modifier ce projet GitHub.
-
 ## Notes
 
 - L’outil d’incrustation karting est épinglé à la révision `b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268` du dépôt `capic2/gopro-dashboard-overlay`.
