@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 import subprocess
@@ -41,6 +42,33 @@ def video_duration_seconds(relative_path_value: str | None) -> int | None:
     except (OSError, ValueError):
         return None
     return _probe_video_duration(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=256)
+def _probe_csv_duration(path: str, _modified_ns: int, _size: int) -> int | None:
+    try:
+        with Path(path).open("r", newline="", encoding="utf-8-sig", errors="replace") as csv_file:
+            for row in csv.reader(csv_file):
+                if len(row) < 2 or row[0].strip().casefold() != "duration":
+                    continue
+                duration = float(row[1].strip())
+                return round(duration) if duration >= 0 else None
+    except (OSError, ValueError, csv.Error):
+        return None
+    return None
+
+
+def session_duration_seconds(session: KartingSession) -> int | None:
+    try:
+        csv_path = resolve_media_path(session.csv_path)
+        if csv_path and csv_path.suffix.lower() == CSV_SUFFIX:
+            stat = csv_path.stat()
+            duration = _probe_csv_duration(str(csv_path), stat.st_mtime_ns, stat.st_size)
+            if duration is not None:
+                return duration
+    except (OSError, ValueError):
+        pass
+    return video_duration_seconds(session.video_path)
 
 
 def relative_path(path: Path) -> str:
@@ -86,7 +114,7 @@ def serialize_session(session: KartingSession) -> dict:
         "run_at": session.run_at or (session.created_at.isoformat() if session.created_at else None),
         "track": session.track,
         "video_path": session.video_path,
-        "video_duration_seconds": video_duration_seconds(session.video_path),
+        "duration_seconds": session_duration_seconds(session),
         "osv_paths": json.loads(session.osv_paths or "[]"),
         "csv_path": session.csv_path,
         "video_url": f"/api/sessions/{session.id}/video" if session.video_path else None,
