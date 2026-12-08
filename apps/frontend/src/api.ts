@@ -2,6 +2,8 @@ export interface KartingSession {
   id: string;
   title: string;
   folder: string;
+  run_at: string | null;
+  track: string | null;
   video_path: string | null;
   osv_paths: string[];
   csv_path: string | null;
@@ -68,6 +70,8 @@ export const api = {
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),
   sources: (id: string, data: { video_path: string | null; osv_paths: string[]; csv_path: string | null }) =>
     request<KartingSession>(`/api/sessions/${id}/sources`, { method: 'PATCH', body: JSON.stringify(data) }),
+  sessionDetails: (id: string, data: { run_at: string | null; track: string | null }) =>
+    request<KartingSession>(`/api/sessions/${id}/details`, { method: 'PATCH', body: JSON.stringify(data) }),
   render: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'POST' }),
   cancelRender: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'DELETE' }),
   youtube: () => request<{ connected: boolean; channel: string | null }>('/api/youtube/status'),

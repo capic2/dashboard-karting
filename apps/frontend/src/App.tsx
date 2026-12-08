@@ -1,8 +1,8 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowDownToLine, Check, ChevronDown, Clapperboard, Film, Gauge,
-  Link2, LoaderCircle, LogOut, Play, RefreshCw, Search, Settings2, Upload,
+  Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
+  Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Upload,
   Trash2, Youtube, Zap,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
@@ -51,6 +51,32 @@ function VersionBadge({ appVersion }: { appVersion: AppVersion }) {
 
 function FlagIcon() { return <span className="checkered" aria-hidden="true">▧</span>; }
 function ArrowRightIcon() { return <span aria-hidden="true">↗</span>; }
+
+function localDateTime(value: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function RunDetails({ session, onSaved, onError }: { session: KartingSession; onSaved: (updated: KartingSession) => void; onError: (message: string) => void }) {
+  const [runAt, setRunAt] = useState(localDateTime(session.run_at));
+  const [track, setTrack] = useState(session.track ?? '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setRunAt(localDateTime(session.run_at)); setTrack(session.track ?? ''); }, [session.id, session.run_at, session.track]);
+  async function save() {
+    setSaving(true);
+    try { onSaved(await api.sessionDetails(session.id, { run_at: runAt ? new Date(runAt).toISOString() : null, track })); }
+    catch (error) { onError((error as Error).message); }
+    finally { setSaving(false); }
+  }
+  return <div className="panel run-details"><div className="panel-heading compact"><div><div className="eyebrow">INFORMATIONS DU RUN</div><h2>Date, heure <span>et circuit</span></h2></div></div><div className="run-detail-fields">
+    <label><span><CalendarDays size={13} /> DATE ET HEURE</span><input type="datetime-local" value={runAt} onChange={event => setRunAt(event.target.value)} /></label>
+    <label><span><MapPin size={13} /> CIRCUIT</span><input value={track} onChange={event => setTrack(event.target.value)} placeholder="Ex. Le Mans Karting" maxLength={255} /></label>
+    <button className="secondary small" onClick={save} disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Enregistrer</button>
+  </div></div>;
+}
 
 function App() {
   const [user, setUser] = useState<string | null>(null);
@@ -196,7 +222,7 @@ function App() {
             <div className="session-list">
               {filtered.map((item, index) => <div key={item.id} className={`session-row ${selected?.id === item.id ? 'selected' : ''}`}>
                 <button className="session-card" onClick={() => setSelectedId(item.id)}>
-                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || (item.csv_path?.startsWith('imports/') ? 'CSV MyChron importé' : 'Dossier racine')}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
+                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.run_at ? new Date(item.run_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Date à renseigner'} · {item.track || 'Circuit à renseigner'}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
                 </button>
                 <button className="icon-button delete-session" onClick={() => deleteSession(item)} disabled={deletingId === item.id || isBusy(item)} title={isBusy(item) ? 'Annule le rendu ou l’envoi en cours avant de supprimer' : 'Supprimer le run'} aria-label={`Supprimer ${item.title.replaceAll('_', ' ')}`}>
                   {deletingId === item.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}
@@ -208,6 +234,7 @@ function App() {
           </div>
 
           {selected ? <div className="detail-column">
+            <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
             <div className="video-panel panel">
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">SESSION VIDÉO</span></div><button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
               {selected.video_url ? <video key={selected.id + selected.video_path} className="video-player" controls preload="metadata" src={selected.video_url} /> : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Choisis un fichier vidéo dans les sources de la session.</span></div>}

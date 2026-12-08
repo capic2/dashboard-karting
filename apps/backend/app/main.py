@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
 from rq.job import Job
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -22,12 +22,18 @@ from .database import Base, SessionLocal, engine, get_db
 from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, SourceUpdate, YouTubeUploadRequest
+from .schemas import LoginRequest, SessionDetailsUpdate, SourceUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import finish_authorization, is_connected, start_authorization
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
 Base.metadata.create_all(bind=engine)
+# `create_all` does not add columns to an existing SQLite/Postgres table.
+with engine.begin() as connection:
+    columns = {column["name"] for column in inspect(connection).get_columns("karting_sessions")}
+    for column, sql_type in (("run_at", "VARCHAR(40)"), ("track", "VARCHAR(255)")):
+        if column not in columns:
+            connection.exec_driver_sql(f"ALTER TABLE karting_sessions ADD COLUMN {column} {sql_type}")
 settings.output_root.mkdir(parents=True, exist_ok=True)
 settings.import_root.mkdir(parents=True, exist_ok=True)
 
@@ -122,9 +128,26 @@ async def import_csv(file: UploadFile = File(...), _user: str = AuthUser, db: Se
         id=session_id,
         title=title[:255],
         folder="",
+        run_at=datetime.now(timezone.utc).isoformat(),
         csv_path=f"imports/{session_id}.csv",
     )
     db.add(session)
+    db.commit()
+    return serialize_session(session)
+
+
+@app.patch("/api/sessions/{session_id}/details")
+def update_session_details(session_id: str, payload: SessionDetailsUpdate, _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    run_at = payload.run_at
+    track = payload.track
+    if run_at is not None and (not isinstance(run_at, str) or len(run_at) > 40):
+        raise HTTPException(status_code=422, detail="Date et heure invalides")
+    if track is not None and (not isinstance(track, str) or len(track) > 255):
+        raise HTTPException(status_code=422, detail="Nom du circuit trop long")
+    session.run_at = run_at or None
+    session.track = track.strip() or None if isinstance(track, str) else None
+    session.updated_at = datetime.now(timezone.utc)
     db.commit()
     return serialize_session(session)
 
