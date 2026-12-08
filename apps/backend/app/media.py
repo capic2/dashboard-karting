@@ -4,6 +4,7 @@ import csv
 import json
 import shutil
 import subprocess
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from .config import settings
@@ -45,29 +46,86 @@ def video_duration_seconds(relative_path_value: str | None) -> int | None:
 
 
 @lru_cache(maxsize=256)
-def _probe_csv_duration(path: str, _modified_ns: int, _size: int) -> int | None:
+def _probe_csv_metadata(
+    path: str, _modified_ns: int, _size: int
+) -> tuple[str | None, str | None, int | None]:
+    metadata: dict[str, str] = {}
     try:
         with Path(path).open("r", newline="", encoding="utf-8-sig", errors="replace") as csv_file:
             for row in csv.reader(csv_file):
-                if len(row) < 2 or row[0].strip().casefold() != "duration":
+                if not row:
                     continue
-                duration = float(row[1].strip())
-                return round(duration) if duration >= 0 else None
-    except (OSError, ValueError, csv.Error):
+                key = row[0].strip().casefold()
+                if key in {"segment times", "beacon markers"} or (key == "time" and len(row) > 2):
+                    break
+                if len(row) >= 2 and key in {"session", "date", "time", "duration"}:
+                    metadata.setdefault(key, row[1].strip())
+    except (OSError, csv.Error):
+        return None, None, None
+
+    run_at = _parse_mychron_datetime(metadata.get("date"), metadata.get("time"))
+    track = metadata.get("session") or None
+    try:
+        duration_value = float(metadata["duration"])
+        duration = round(duration_value) if duration_value >= 0 else None
+    except (KeyError, ValueError):
+        duration = None
+    return run_at, track, duration
+
+
+def _parse_mychron_datetime(date_value: str | None, time_value: str | None) -> str | None:
+    if not date_value or not time_value:
         return None
-    return None
+    parsed_date = None
+    for date_format in ("%A, %B %d, %Y", "%B %d, %Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            parsed_date = datetime.strptime(date_value.strip(), date_format).date()
+            break
+        except ValueError:
+            continue
+    if parsed_date is None:
+        return None
+    parsed_time = None
+    for time_format in ("%I:%M:%S %p", "%I:%M %p", "%H:%M:%S", "%H:%M"):
+        try:
+            parsed_time = datetime.strptime(time_value.strip(), time_format).time()
+            break
+        except ValueError:
+            continue
+    if parsed_time is None:
+        return None
+    return datetime.combine(parsed_date, parsed_time).isoformat(timespec="minutes")
+
+
+def mychron_metadata(relative_path_value: str | None) -> tuple[str | None, str | None, int | None]:
+    try:
+        path = resolve_media_path(relative_path_value)
+        if not path or path.suffix.lower() != CSV_SUFFIX:
+            return None, None, None
+        stat = path.stat()
+    except (OSError, ValueError):
+        return None, None, None
+    return _probe_csv_metadata(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+def _looks_like_import_timestamp(value: str | None, created_at: datetime | None) -> bool:
+    if not value or not created_at:
+        return False
+    try:
+        run_at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if run_at.tzinfo is None and created_at.tzinfo is not None:
+            run_at = run_at.replace(tzinfo=created_at.tzinfo)
+        elif run_at.tzinfo is not None and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=run_at.tzinfo)
+        return abs((run_at - created_at).total_seconds()) <= 120
+    except ValueError:
+        return False
 
 
 def session_duration_seconds(session: KartingSession) -> int | None:
-    try:
-        csv_path = resolve_media_path(session.csv_path)
-        if csv_path and csv_path.suffix.lower() == CSV_SUFFIX:
-            stat = csv_path.stat()
-            duration = _probe_csv_duration(str(csv_path), stat.st_mtime_ns, stat.st_size)
-            if duration is not None:
-                return duration
-    except (OSError, ValueError):
-        pass
+    _, _, duration = mychron_metadata(session.csv_path)
+    if duration is not None:
+        return duration
     return video_duration_seconds(session.video_path)
 
 
@@ -107,12 +165,17 @@ def list_files(folder: Path) -> tuple[list[Path], list[Path], list[Path]]:
 
 
 def serialize_session(session: KartingSession) -> dict:
+    mychron_run_at, mychron_track, _ = mychron_metadata(session.csv_path)
+    run_at = session.run_at
+    if mychron_run_at and (not run_at or _looks_like_import_timestamp(run_at, session.created_at)):
+        run_at = mychron_run_at
+    track = session.track or mychron_track
     return {
         "id": session.id,
         "title": session.title,
         "folder": session.folder,
-        "run_at": session.run_at or (session.created_at.isoformat() if session.created_at else None),
-        "track": session.track,
+        "run_at": run_at or (session.created_at.isoformat() if session.created_at else None),
+        "track": track,
         "video_path": session.video_path,
         "duration_seconds": session_duration_seconds(session),
         "osv_paths": json.loads(session.osv_paths or "[]"),

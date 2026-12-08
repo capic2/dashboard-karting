@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
-from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, serialize_session
+from .media import VIDEO_SUFFIXES, mychron_metadata, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
 from .schemas import LoginRequest, SessionDetailsUpdate, SourceUpdate, YouTubeUploadRequest
@@ -124,11 +124,13 @@ async def import_csv(file: UploadFile = File(...), _user: str = AuthUser, db: Se
     stored_path = settings.import_root / f"{session_id}.csv"
     stored_path.write_bytes(content)
     title = Path(filename).stem.strip() or "Run MyChron"
+    run_at, track, _ = mychron_metadata(f"imports/{session_id}.csv")
     session = KartingSession(
         id=session_id,
         title=title[:255],
         folder="",
-        run_at=datetime.now(timezone.utc).isoformat(),
+        run_at=run_at or datetime.now(timezone.utc).isoformat(),
+        track=track,
         csv_path=f"imports/{session_id}.csv",
     )
     db.add(session)
