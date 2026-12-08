@@ -10,5 +10,11 @@
   "labels": ["renovate", "skip-nx-cloud"],
   "pip_requirements": {
     "managerFilePatterns": ["/apps/backend/requirements\\.txt$/"]
-  }
+  },
+  "packageRules": [
+    {
+      "matchPackageNames": ["actions/python-versions", "python"],
+      "allowedVersions": "<3.15"
+    }
+  ]
 }
