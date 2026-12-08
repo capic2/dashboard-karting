@@ -8,25 +8,6 @@ import {
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
-const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
-
-function isNewerVersion(candidate: string, current: string) {
-  const candidateParts = candidate.split('.').map(Number);
-  const currentParts = current.split('.').map(Number);
-  if ([...candidateParts, ...currentParts].some(part => !Number.isInteger(part))) return false;
-  for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index++) {
-    const difference = (candidateParts[index] ?? 0) - (currentParts[index] ?? 0);
-    if (difference !== 0) return difference > 0;
-  }
-  return false;
-}
-
-function AppUpdateBanner({ version, onReload }: { version: string; onReload: () => void }) {
-  return <div className="app-update-banner" role="status" aria-live="polite">
-    <div><strong>Nouvelle version disponible</strong><span>La version {version} est prête.</span></div>
-    <button className="primary small" onClick={onReload}><RefreshCw size={14} /> Actualiser</button>
-  </div>;
-}
 
 function Login({ onLogin, appVersion }: { onLogin: () => void; appVersion: AppVersion | null }) {
   const [email, setEmail] = useState('');
@@ -115,7 +96,6 @@ function App() {
   const [youtubePrivacy, setYoutubePrivacy] = useState('private');
   const [loading, setLoading] = useState(true);
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
-  const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
 
   const load = useCallback(async () => {
@@ -130,17 +110,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const checkVersion = () => api.version().then(version => {
-      if (!active) return;
-      setAppVersion(version);
-      setAvailableVersion(isNewerVersion(version.version, clientVersion) ? version.version : null);
-    }).catch(() => {
-      if (active) setAppVersion(null);
-    });
-    void checkVersion();
-    const timer = window.setInterval(checkVersion, 30_000);
-    return () => { active = false; window.clearInterval(timer); };
+    api.version().then(setAppVersion).catch(() => setAppVersion(null));
   }, []);
 
   useEffect(() => {
@@ -221,7 +191,6 @@ function App() {
   if (loading) return <div className="boot"><LoaderCircle className="spin" /> Chargement de l’espace karting</div>;
 
   return <div className="app-shell flex min-h-screen">
-    {availableVersion && <AppUpdateBanner version={availableVersion} onReload={() => window.location.reload()} />}
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>

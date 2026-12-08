@@ -1,6 +1,4 @@
 FROM node:26-alpine AS frontend-build
-ARG KARTING_DEPLOY_VERSION=0.1.0
-ENV VITE_APP_VERSION=${KARTING_DEPLOY_VERSION}
 WORKDIR /src
 RUN npm install --global pnpm@9.15.4
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
