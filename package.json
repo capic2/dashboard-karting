@@ -11,6 +11,6 @@
     "graph": "nx graph"
   },
   "devDependencies": {
-    "nx": "20.4.6"
+    "nx": "20.8.4"
   }
 }
