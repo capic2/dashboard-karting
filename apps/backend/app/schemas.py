@@ -22,6 +22,7 @@ class SessionDetailsUpdate(BaseModel):
 class VideoOverlayUpdate(BaseModel):
     youtube_source_url: str | None = Field(default=None, max_length=512)
     layout_id: str = Field(default="layout_karting_1080.xml", min_length=1, max_length=255)
+    overlay_layout: list[dict] = Field(default_factory=list, max_length=16)
     gpx_offset_seconds: float = Field(default=0.0, ge=-86400, le=86400)
 
 

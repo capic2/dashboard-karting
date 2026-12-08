@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from rq import get_current_job
@@ -19,9 +19,11 @@ from .config import settings
 from .database import SessionLocal
 from .media import resolve_media_path
 from .models import KartingSession
+from .overlay_layout import overlay_layout_xml
 from .queueing import redis_connection, youtube_queue
 from .youtube import upload_video
 from .youtube import download_cookies, youtube_video_id
+from .timeutils import format_gpx_datetime, parse_gpx_datetime
 
 
 def _apply_gpx_offset(path: Path, offset_seconds: float) -> None:
@@ -31,8 +33,8 @@ def _apply_gpx_offset(path: Path, offset_seconds: float) -> None:
     for element in tree.iter():
         if element.tag.endswith("time") and element.text:
             try:
-                value = datetime.fromisoformat(element.text.replace("Z", "+00:00"))
-                element.text = (value + timedelta(seconds=offset_seconds)).isoformat().replace("+00:00", "Z")
+                value = parse_gpx_datetime(element.text)
+                element.text = format_gpx_datetime(value + timedelta(seconds=offset_seconds))
             except ValueError:
                 continue
     tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -78,6 +80,7 @@ def render_overlay(session_id: str) -> str:
         redis_connection().delete(cancel_key)
         for source_file in (settings.output_root / session_id).glob("youtube-source.*"):
             source_file.unlink(missing_ok=True)
+        (settings.output_root / session_id / f"layout-{session_id}.xml").unlink(missing_ok=True)
 
 
 def _render_overlay(session_id: str) -> str:
@@ -88,6 +91,7 @@ def _render_overlay(session_id: str) -> str:
     output_dir = settings.output_root / session_id
     output_dir.mkdir(parents=True, exist_ok=True)
     temp_gpx = output_dir / "mychron-session.gpx"
+    custom_layout_path: Path | None = None
     log_path = output_dir / "render.log"
 
     with SessionLocal() as db:
@@ -97,6 +101,8 @@ def _render_overlay(session_id: str) -> str:
         video = resolve_media_path(session.video_path) if session.video_path else None
         youtube_source_url = session.youtube_source_url
         layout_name = session.layout_id
+        overlay_layout = json.loads(session.overlay_layout_json or "[]")
+        gpx_offset_seconds = session.gpx_offset_seconds
         csv_file = resolve_media_path(session.csv_path)
         osv_paths = json.loads(session.osv_paths or "[]")
         osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
@@ -155,6 +161,10 @@ def _render_overlay(session_id: str) -> str:
 
     converter_path = settings.overlay_root / "mychron_to_gpx.py"
     layout_path = Path(__file__).parent / "layouts" / layout_name
+    if overlay_layout:
+        custom_layout_path = output_dir / f"layout-{session_id}.xml"
+        custom_layout_path.write_bytes(overlay_layout_xml(overlay_layout))
+        layout_path = custom_layout_path
     if not converter_path.is_file() or not layout_path.is_file():
         raise RuntimeError(f"Outil GoPro karting introuvable dans {settings.overlay_root}")
     spec = importlib.util.spec_from_file_location("karting_mychron_converter", converter_path)
@@ -168,7 +178,7 @@ def _render_overlay(session_id: str) -> str:
         _, point_count = module.mychron_to_gpx(str(csv_file), str(temp_gpx), osv_file=str(osv_file))
         if not temp_gpx.is_file() or not point_count:
             raise RuntimeError("Le CSV MyChron n’a pas produit de points GPX")
-        _apply_gpx_offset(temp_gpx, session.gpx_offset_seconds)
+        _apply_gpx_offset(temp_gpx, gpx_offset_seconds)
         if redis.exists(cancel_key):
             raise InterruptedError("Rendu annulé")
 
@@ -241,8 +251,12 @@ def _render_overlay(session_id: str) -> str:
                         db.commit()
         if downloaded_video:
             downloaded_video.unlink(missing_ok=True)
+        if custom_layout_path:
+            custom_layout_path.unlink(missing_ok=True)
         return relative_output
     except Exception:
+        if custom_layout_path:
+            custom_layout_path.unlink(missing_ok=True)
         raise
 
 

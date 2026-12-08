@@ -28,6 +28,7 @@ from .queueing import redis_connection, render_queue, youtube_queue
 from .schemas import LoginRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import finish_authorization, is_connected, save_download_cookies, start_authorization
+from .timeutils import format_gpx_datetime, parse_gpx_datetime
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
 Base.metadata.create_all(bind=engine)
@@ -39,6 +40,7 @@ with engine.begin() as connection:
         ("track", "VARCHAR(255)"),
         ("youtube_source_url", "VARCHAR(512)"),
         ("layout_id", "VARCHAR(255) NOT NULL DEFAULT 'layout_karting_1080.xml'"),
+        ("overlay_layout_json", "TEXT"),
         ("gpx_offset_seconds", "FLOAT NOT NULL DEFAULT 0"),
         ("publish_after_render", "BOOLEAN NOT NULL DEFAULT 0"),
     ):
@@ -259,6 +261,12 @@ def update_video_overlay(
         raise HTTPException(status_code=400, detail="Layout introuvable")
     session.youtube_source_url = payload.youtube_source_url or None
     session.layout_id = payload.layout_id
+    from .overlay_layout import validate_overlay_layout
+
+    try:
+        session.overlay_layout_json = json.dumps(validate_overlay_layout(payload.overlay_layout))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     session.gpx_offset_seconds = payload.gpx_offset_seconds
     session.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -303,6 +311,11 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
                 continue
             data = {child.tag.rsplit("}", 1)[-1]: child.text for child in list(point)}
             timestamp = data.get("time")
+            if timestamp:
+                try:
+                    timestamp = format_gpx_datetime(parse_gpx_datetime(timestamp))
+                except ValueError:
+                    timestamp = None
             if timestamp and start_time is None:
                 start_time = timestamp
             values = {}
