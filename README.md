@@ -4,12 +4,12 @@ Dashboard privé de sessions karting, rendu d’incrustations GoPro et publicati
 
 ## Flux vidéo
 
-1. Placer les vidéos MP4 préparées depuis les sources 360, les fichiers `.OSV` GoPro et les exports CSV MyChron dans le dossier NAS configuré.
-2. Scanner le NAS, puis vérifier les associations de fichiers pour la session.
+1. Importer l’export CSV MyChron depuis l’interface pour créer le run.
+2. Associer la vidéo MP4 préparée depuis la source 360 et le ou les fichiers `.OSV` GoPro. L’actualisation du NAS sert à retrouver les médias; elle ne crée pas de run.
 3. Générer l’incrustation. Le worker synchronise le CSV sur l’horodatage OSV, produit le GPX puis lance le layout karting avec `gopro-dashboard.py`.
 4. Télécharger le MP4 rendu ou l’envoyer sur la chaîne YouTube autorisée.
 
-Les sources du NAS sont montées en lecture seule. La base SQLite karting et les rendus ont leurs propres dossiers. Le Redis et les réseaux Docker du dashboard parapente sont réutilisés, avec des files de travaux `karting_*` séparées.
+Les sources du NAS sont montées en lecture seule. Les CSV importés sont conservés dans le volume de données de l’application (`/data/imports`); la base SQLite karting et les rendus ont leurs propres dossiers. Le Redis et les réseaux Docker du dashboard parapente sont réutilisés, avec des files de travaux `karting_*` séparées.
 
 ## Déploiement
 
