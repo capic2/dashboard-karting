@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import mimetypes
 import os
 import secrets
 import shutil
+import tempfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -22,16 +25,23 @@ from .database import Base, SessionLocal, engine, get_db
 from .media import VIDEO_SUFFIXES, mychron_metadata, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, SessionDetailsUpdate, SourceUpdate, YouTubeUploadRequest
+from .schemas import LoginRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
-from .youtube import finish_authorization, is_connected, start_authorization
+from .youtube import finish_authorization, is_connected, save_download_cookies, start_authorization
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
 Base.metadata.create_all(bind=engine)
 # `create_all` does not add columns to an existing SQLite/Postgres table.
 with engine.begin() as connection:
     columns = {column["name"] for column in inspect(connection).get_columns("karting_sessions")}
-    for column, sql_type in (("run_at", "VARCHAR(40)"), ("track", "VARCHAR(255)")):
+    for column, sql_type in (
+        ("run_at", "VARCHAR(40)"),
+        ("track", "VARCHAR(255)"),
+        ("youtube_source_url", "VARCHAR(512)"),
+        ("layout_id", "VARCHAR(255) NOT NULL DEFAULT 'layout_karting_1080.xml'"),
+        ("gpx_offset_seconds", "FLOAT NOT NULL DEFAULT 0"),
+        ("publish_after_render", "BOOLEAN NOT NULL DEFAULT 0"),
+    ):
         if column not in columns:
             connection.exec_driver_sql(f"ALTER TABLE karting_sessions ADD COLUMN {column} {sql_type}")
 settings.output_root.mkdir(parents=True, exist_ok=True)
@@ -229,13 +239,110 @@ def update_sources(session_id: str, payload: SourceUpdate, _user: str = AuthUser
     return serialize_session(session)
 
 
-@app.post("/api/sessions/{session_id}/render")
-def queue_render(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
+@app.patch("/api/sessions/{session_id}/video-overlay")
+def update_video_overlay(
+    session_id: str,
+    payload: VideoOverlayUpdate,
+    _user: str = AuthUser,
+    db: Session = Depends(get_db),
+):
     session = get_session(db, session_id)
-    if not (session.video_path and session.csv_path and json.loads(session.osv_paths or "[]")):
-        raise HTTPException(status_code=400, detail="Associez une vidéo, un CSV MyChron et un OSV")
+    if payload.youtube_source_url:
+        from .youtube import youtube_video_id
+
+        if not youtube_video_id(payload.youtube_source_url):
+            raise HTTPException(status_code=400, detail="Saisissez une URL de vidéo YouTube valide")
+    if Path(payload.layout_id).name != payload.layout_id or not payload.layout_id.endswith(".xml"):
+        raise HTTPException(status_code=400, detail="Layout invalide")
+    layout_path = Path(__file__).parent / "layouts" / payload.layout_id
+    if not layout_path.is_file():
+        raise HTTPException(status_code=400, detail="Layout introuvable")
+    session.youtube_source_url = payload.youtube_source_url or None
+    session.layout_id = payload.layout_id
+    session.gpx_offset_seconds = payload.gpx_offset_seconds
+    session.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return serialize_session(session)
+
+
+@app.get("/api/overlay/layouts")
+def overlay_layouts(_user: str = AuthUser):
+    layouts = sorted((Path(__file__).parent / "layouts").glob("layout_*.xml"))
+    return {"layouts": [{"id": path.name, "name": path.stem.replace("layout_", "").replace("_", " ").title()} for path in layouts]}
+
+
+@app.get("/api/sessions/{session_id}/telemetry")
+def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    csv_file = resolve_media_path(session.csv_path)
+    osv_paths = json.loads(session.osv_paths or "[]")
+    osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
+    if not csv_file or not osv_file:
+        raise HTTPException(status_code=409, detail="Associez le CSV MyChron et un fichier OSV")
+    converter_path = settings.overlay_root / "mychron_to_gpx.py"
+    if not converter_path.is_file():
+        raise HTTPException(status_code=503, detail="Convertisseur MyChron indisponible")
+    spec = importlib.util.spec_from_file_location("karting_preview_converter", converter_path)
+    if spec is None or spec.loader is None:
+        raise HTTPException(status_code=503, detail="Convertisseur MyChron indisponible")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory(prefix="karting-preview-") as temp_dir:
+        gpx_path = Path(temp_dir) / "preview.gpx"
+        try:
+            _, count = module.mychron_to_gpx(str(csv_file), str(gpx_path), osv_file=str(osv_file))
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"Lecture télémétrie impossible: {exc}") from exc
+        if not count or not gpx_path.is_file():
+            raise HTTPException(status_code=422, detail="Le CSV MyChron ne contient aucun point")
+        root = ET.parse(gpx_path).getroot()
+        points = []
+        start_time = None
+        for point in root.iter():
+            if not point.tag.endswith("trkpt"):
+                continue
+            data = {child.tag.rsplit("}", 1)[-1]: child.text for child in list(point)}
+            timestamp = data.get("time")
+            if timestamp and start_time is None:
+                start_time = timestamp
+            values = {}
+            extensions = next((child for child in list(point) if child.tag.endswith("extensions")), None)
+            if extensions is not None:
+                for child in extensions.iter():
+                    if child is extensions or child.text is None:
+                        continue
+                    key = child.tag.rsplit("}", 1)[-1].lower().replace("_", " ")
+                    try:
+                        values[key] = float(child.text)
+                    except ValueError:
+                        values[key] = child.text
+            points.append({
+                "timestamp": timestamp,
+                "latitude": float(point.attrib["lat"]) if point.attrib.get("lat") else None,
+                "longitude": float(point.attrib["lon"]) if point.attrib.get("lon") else None,
+                "elevation": float(data["ele"]) if data.get("ele") else None,
+                "values": values,
+            })
+        return {"start_time": start_time, "points": points, "gpx_offset_seconds": session.gpx_offset_seconds}
+
+
+@app.post("/api/sessions/{session_id}/render")
+def queue_render(session_id: str, payload: RenderRequest = RenderRequest(), _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    if not ((session.video_path or session.youtube_source_url) and session.csv_path and json.loads(session.osv_paths or "[]")):
+        raise HTTPException(status_code=400, detail="Associez une vidéo YouTube ou locale, un CSV MyChron et un OSV")
     if session.render_status in {"queued", "processing"}:
         raise HTTPException(status_code=409, detail="Un rendu est déjà en cours")
+    if payload.publish_to_youtube and not is_connected():
+        raise HTTPException(status_code=409, detail="Connectez le compte YouTube avant l’export publication")
+    session.publish_after_render = payload.publish_to_youtube
+    if payload.publish_to_youtube:
+        session.youtube_title = (payload.title or session.title)[:100]
+        session.youtube_description = payload.description
+        session.youtube_privacy = payload.privacy
+        session.youtube_status = "queued"
+        session.youtube_progress = 0
+        session.youtube_error = None
     job_id = f"karting-render-{session.id}-{uuid4().hex[:8]}"
     try:
         redis_connection().delete(f"karting:cancel-render:{session.id}")
@@ -252,6 +359,10 @@ def queue_render(session_id: str, _user: str = AuthUser, db: Session = Depends(g
     except RedisError as exc:
         session.render_status = "failed"
         session.render_message = "Redis indisponible"
+        if session.publish_after_render:
+            session.publish_after_render = False
+            session.youtube_status = "failed"
+            session.youtube_error = "Redis indisponible"
         db.commit()
         raise HTTPException(status_code=503, detail="Redis indisponible") from exc
     db.commit()
@@ -270,6 +381,9 @@ def cancel_render(session_id: str, _user: str = AuthUser, db: Session = Depends(
         session.render_status = "cancelled"
         session.render_progress = 0
         session.render_message = "Rendu annulé"
+        if session.publish_after_render:
+            session.publish_after_render = False
+            session.youtube_status = "cancelled"
     elif session.render_status == "processing":
         redis_connection().setex(f"karting:cancel-render:{session.id}", 60 * 60, "1")
         session.render_message = "Annulation demandée"
@@ -348,6 +462,17 @@ def youtube_authorize(_user: str = AuthUser):
     return {"url": start_authorization()}
 
 
+@app.post("/api/youtube/download-cookies")
+async def upload_youtube_download_cookies(file: UploadFile = File(...), _user: str = AuthUser):
+    content = await file.read(2 * 1024 * 1024 + 1)
+    if len(content) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Le fichier de cookies dépasse 2 Mo")
+    if not content or b"# Netscape HTTP Cookie File" not in content[:4096]:
+        raise HTTPException(status_code=400, detail="Sélectionnez un export de cookies YouTube au format Netscape")
+    save_download_cookies(content)
+    return {"saved": True}
+
+
 @app.get("/api/youtube/callback")
 def youtube_callback(request: Request, state: str = Query(...), error: str | None = None):
     if error:
@@ -400,7 +525,21 @@ def queue_youtube_upload(
 @app.delete("/api/sessions/{session_id}/youtube")
 def cancel_youtube_upload(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
     session = get_session(db, session_id)
-    if session.youtube_status == "queued" and session.youtube_job_id:
+    if session.publish_after_render and session.render_status in {"queued", "processing"}:
+        if session.render_status == "queued" and session.render_job_id:
+            try:
+                Job.fetch(session.render_job_id, connection=redis_connection()).cancel()
+            except Exception:
+                pass
+        redis_connection().setex(f"karting:cancel-render:{session.id}", 60 * 60, "1")
+        session.publish_after_render = False
+        session.youtube_status = "cancelled"
+        session.youtube_error = None
+        if session.render_status == "queued":
+            session.render_status = "cancelled"
+            session.render_progress = 0
+            session.render_message = "Export annulé"
+    elif session.youtube_status == "queued" and session.youtube_job_id:
         try:
             Job.fetch(session.youtube_job_id, connection=redis_connection()).cancel()
         except Exception:

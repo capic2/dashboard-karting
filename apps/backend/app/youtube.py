@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import secrets
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 from cryptography.fernet import Fernet
@@ -23,6 +24,25 @@ from .queueing import redis_connection
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 TOKEN_SETTING = "youtube_credentials"
+DOWNLOAD_COOKIES_SETTING = "youtube_download_cookies"
+
+
+def youtube_video_id(value: str | None) -> str | None:
+    if not value:
+        return None
+    raw = value.strip()
+    parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+    host = parsed.hostname.lower() if parsed.hostname else ""
+    if host in {"youtu.be", "www.youtu.be"}:
+        candidate = parsed.path.strip("/").split("/")[0]
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+        candidate = parse_qs(parsed.query).get("v", [None])[0]
+        if candidate is None:
+            path = parsed.path.strip("/").split("/")
+            candidate = path[1] if len(path) > 1 and path[0] in {"shorts", "live", "embed"} else None
+    else:
+        return None
+    return candidate if candidate and len(candidate) == 11 and all(char.isalnum() or char in "_-" for char in candidate) else None
 
 
 def _cipher() -> Fernet:
@@ -95,6 +115,24 @@ def get_credentials() -> Credentials:
 def is_connected() -> bool:
     with SessionLocal() as db:
         return db.get(AppSetting, TOKEN_SETTING) is not None
+
+
+def save_download_cookies(content: bytes) -> None:
+    encrypted = _cipher().encrypt(content).decode()
+    with SessionLocal() as db:
+        row = db.get(AppSetting, DOWNLOAD_COOKIES_SETTING)
+        if row:
+            row.value = encrypted
+        else:
+            db.add(AppSetting(key=DOWNLOAD_COOKIES_SETTING, value=encrypted))
+        db.commit()
+
+
+def download_cookies() -> bytes | None:
+    with SessionLocal() as db:
+        row = db.get(AppSetting, DOWNLOAD_COOKIES_SETTING)
+        encrypted = row.value if row else None
+    return _cipher().decrypt(encrypted.encode()) if encrypted else None
 
 
 def upload_video(session_id: str) -> None:
