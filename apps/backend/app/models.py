@@ -18,6 +18,8 @@ class KartingSession(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     folder: Mapped[str] = mapped_column(String(1024), nullable=False)
+    run_at: Mapped[str | None] = mapped_column(String(40))
+    track: Mapped[str | None] = mapped_column(String(255))
     video_path: Mapped[str | None] = mapped_column(String(2048))
     osv_paths: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     csv_path: Mapped[str | None] = mapped_column(String(2048))
