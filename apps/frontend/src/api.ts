@@ -5,7 +5,7 @@ export interface KartingSession {
   run_at: string | null;
   track: string | null;
   video_path: string | null;
-  video_duration_seconds: number | null;
+  duration_seconds: number | null;
   osv_paths: string[];
   csv_path: string | null;
   video_url: string | null;
