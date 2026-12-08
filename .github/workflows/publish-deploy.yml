@@ -1,0 +1,67 @@
+name: Publish and deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  publish-deploy:
+    name: Publish image and update Portainer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:main
+            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Update Portainer stack
+        env:
+          PORTAINER_API_KEY: ${{ secrets.PORTAINER_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PORTAINER_API_KEY"
+          stack_url="https://portainer.capic.ignorelist.com/api/stacks/57?endpointId=2"
+          stack_json="$(curl --fail --silent --show-error \
+            --header "X-API-Key: $PORTAINER_API_KEY" \
+            "$stack_url")"
+          stack_env="$(jq -c '.Env // []' <<< "$stack_json")"
+          jq -n \
+            --rawfile compose docker-compose.yml \
+            --argjson env "$stack_env" \
+            '{stackFileContent: $compose, env: $env, prune: false, pullImage: true}' \
+            > "$RUNNER_TEMP/stack-update.json"
+          curl --fail --silent --show-error \
+            --request PUT \
+            --header "X-API-Key: $PORTAINER_API_KEY" \
+            --header "Content-Type: application/json" \
+            --data-binary "@$RUNNER_TEMP/stack-update.json" \
+            --output /dev/null \
+            --write-out 'Portainer stack updated (HTTP %{http_code})\n' \
+            "$stack_url"

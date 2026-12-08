@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .database import Base
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class KartingSession(Base):
+    __tablename__ = "karting_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    folder: Mapped[str] = mapped_column(String(1024), nullable=False)
+    video_path: Mapped[str | None] = mapped_column(String(2048))
+    osv_paths: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    csv_path: Mapped[str | None] = mapped_column(String(2048))
+    output_path: Mapped[str | None] = mapped_column(String(2048))
+    render_status: Mapped[str] = mapped_column(String(32), nullable=False, default="ready")
+    render_progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    render_message: Mapped[str | None] = mapped_column(String(500))
+    render_job_id: Mapped[str | None] = mapped_column(String(128))
+    youtube_status: Mapped[str] = mapped_column(String(32), nullable=False, default="not_uploaded")
+    youtube_job_id: Mapped[str | None] = mapped_column(String(128))
+    youtube_video_id: Mapped[str | None] = mapped_column(String(64))
+    youtube_progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    youtube_error: Mapped[str | None] = mapped_column(String(1000))
+    youtube_title: Mapped[str | None] = mapped_column(String(255))
+    youtube_description: Mapped[str | None] = mapped_column(Text)
+    youtube_privacy: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False
+    )
+
+
+class AppSetting(Base):
+    __tablename__ = "karting_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)

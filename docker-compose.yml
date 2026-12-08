@@ -1,0 +1,131 @@
+name: dashboard-karting
+
+x-karting-env: &karting-env
+  DATABASE_URL: sqlite:////data/karting.db
+  KARTING_MEDIA_ROOT: /media/karting
+  KARTING_OUTPUT_ROOT: /outputs
+  REDIS_URL: redis://parapente-redis:6379/0
+  KARTING_RENDER_QUEUE: karting_video_exports
+  KARTING_YOUTUBE_QUEUE: karting_youtube_uploads
+  KARTING_ADMIN_EMAIL: ${KARTING_ADMIN_EMAIL:?Set KARTING_ADMIN_EMAIL}
+  KARTING_ADMIN_PASSWORD: ${KARTING_ADMIN_PASSWORD:?Set KARTING_ADMIN_PASSWORD}
+  KARTING_JWT_SECRET: ${KARTING_JWT_SECRET:?Set KARTING_JWT_SECRET}
+  YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+  YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+  YOUTUBE_REDIRECT_URI: ${YOUTUBE_REDIRECT_URI:-https://karting.capic.ignorelist.com/api/youtube/callback}
+  FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://karting.capic.ignorelist.com}
+  GOPRO_OVERLAY_ROOT: /opt/gopro-overlay
+
+x-logging: &karting-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-worker-healthcheck: &worker-healthcheck
+  test: [CMD, python, -c, "from app.queueing import redis_connection; assert redis_connection().ping()"]
+  interval: 30s
+  timeout: 10s
+  retries: 5
+  start_period: 30s
+
+services:
+  api:
+    image: ${KARTING_IMAGE:-ghcr.io/capic2/dashboard-karting:main}
+    container_name: dashboard-karting-api
+    restart: unless-stopped
+    environment: *karting-env
+    volumes:
+      - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
+      - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting:ro
+      - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
+    expose:
+      - "8000"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    logging: *karting-logging
+    networks:
+      proxy:
+        aliases:
+          - dashboard-karting
+      parapente:
+
+  database-backup:
+    image: ${KARTING_IMAGE:-ghcr.io/capic2/dashboard-karting:main}
+    container_name: dashboard-karting-database-backup
+    command: ["/bin/sh", "/app/database_backup.sh"]
+    restart: unless-stopped
+    environment:
+      DATABASE_BACKUP_SOURCE: /data/karting.db
+      DATABASE_BACKUP_DIRECTORY: /backups
+      DATABASE_BACKUP_INTERVAL_SECONDS: ${KARTING_DATABASE_BACKUP_INTERVAL_SECONDS:-86400}
+      DATABASE_BACKUP_RETRY_SECONDS: ${KARTING_DATABASE_BACKUP_RETRY_SECONDS:-300}
+      DATABASE_BACKUP_RETENTION_COUNT: ${KARTING_DATABASE_BACKUP_RETENTION_COUNT:-3}
+      DATABASE_BACKUP_TEMPORARY_RETENTION_MINUTES: ${KARTING_DATABASE_BACKUP_TEMPORARY_RETENTION_MINUTES:-1440}
+      DATABASE_BACKUP_GOOGLE_DRIVE_REMOTE: ${KARTING_DATABASE_BACKUP_GOOGLE_DRIVE_REMOTE:-gdrive}
+      DATABASE_BACKUP_GOOGLE_DRIVE_PATH: ${KARTING_DATABASE_BACKUP_GOOGLE_DRIVE_PATH:-dashboard-karting/database-backups}
+      DATABASE_BACKUP_HEALTH_MAX_AGE_MINUTES: ${KARTING_DATABASE_BACKUP_HEALTH_MAX_AGE_MINUTES:-1500}
+      RCLONE_CONFIG: /etc/rclone/rclone.conf
+    volumes:
+      - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data:ro
+      - ${KARTING_DATABASE_BACKUP_DIR:-/home/capic/docker-data/dashboard-karting/backups}:/backups
+      - ${RCLONE_CONFIG_HOST_DIR:-/home/capic/docker-data/dashboard-parapente/rclone}:/etc/rclone
+    healthcheck:
+      test: [CMD-SHELL, "find /tmp/database-backup-last-success -mmin -$${DATABASE_BACKUP_HEALTH_MAX_AGE_MINUTES:-1500} | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+    logging: *karting-logging
+    depends_on:
+      api:
+        condition: service_healthy
+
+  render-worker:
+    image: ${KARTING_IMAGE:-ghcr.io/capic2/dashboard-karting:main}
+    container_name: dashboard-karting-render-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker", "karting_video_exports"]
+    environment: *karting-env
+    volumes:
+      - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
+      - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting:ro
+      - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
+    cpus: ${KARTING_RENDER_WORKER_CPUS:-4.0}
+    mem_limit: ${KARTING_RENDER_WORKER_MEMORY:-8g}
+    healthcheck: *worker-healthcheck
+    logging: *karting-logging
+    networks:
+      - parapente
+    depends_on:
+      api:
+        condition: service_healthy
+
+  youtube-worker:
+    image: ${KARTING_IMAGE:-ghcr.io/capic2/dashboard-karting:main}
+    container_name: dashboard-karting-youtube-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker", "karting_youtube_uploads"]
+    environment: *karting-env
+    volumes:
+      - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
+      - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
+    healthcheck: *worker-healthcheck
+    logging: *karting-logging
+    networks:
+      - parapente
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  proxy:
+    external: true
+    name: apps_default
+  parapente:
+    external: true
+    name: dashboard-parapente_parapente-network

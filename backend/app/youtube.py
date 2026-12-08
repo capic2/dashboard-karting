@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import secrets
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+from fastapi import HTTPException
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import Flow
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+from redis import Redis
+from sqlalchemy import select
+
+from .config import settings
+from .database import SessionLocal
+from .models import AppSetting, KartingSession
+from .queueing import redis_connection
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+TOKEN_SETTING = "youtube_credentials"
+
+
+def _cipher() -> Fernet:
+    key = base64.urlsafe_b64encode(hashlib.sha256(settings.jwt_secret.encode()).digest())
+    return Fernet(key)
+
+
+def _flow(state: str | None = None) -> Flow:
+    if not settings.youtube_client_id or not settings.youtube_client_secret:
+        raise HTTPException(status_code=503, detail="Configure YOUTUBE_CLIENT_ID et YOUTUBE_CLIENT_SECRET")
+    flow = Flow.from_client_config(
+        {
+            "web": {
+                "client_id": settings.youtube_client_id,
+                "client_secret": settings.youtube_client_secret,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "redirect_uris": [settings.youtube_redirect_uri],
+            }
+        },
+        scopes=SCOPES,
+        state=state,
+        redirect_uri=settings.youtube_redirect_uri,
+    )
+    return flow
+
+
+def start_authorization() -> str:
+    flow = _flow()
+    url, state = flow.authorization_url(access_type="offline", include_granted_scopes="true", prompt="consent")
+    redis_connection().setex("karting:youtube:oauth-state", 900, state)
+    return url
+
+
+def finish_authorization(callback_url: str, returned_state: str) -> None:
+    redis: Redis = redis_connection()
+    expected_state = redis.get("karting:youtube:oauth-state")
+    if not expected_state or not secrets.compare_digest(expected_state.decode(), returned_state):
+        raise HTTPException(status_code=400, detail="État OAuth invalide ou expiré")
+    flow = _flow(state=returned_state)
+    flow.fetch_token(authorization_response=callback_url)
+    token = _cipher().encrypt(flow.credentials.to_json().encode()).decode()
+    with SessionLocal() as db:
+        row = db.get(AppSetting, TOKEN_SETTING)
+        if row:
+            row.value = token
+        else:
+            db.add(AppSetting(key=TOKEN_SETTING, value=token))
+        db.commit()
+    redis.delete("karting:youtube:oauth-state")
+
+
+def get_credentials() -> Credentials:
+    with SessionLocal() as db:
+        row = db.get(AppSetting, TOKEN_SETTING)
+        encrypted = row.value if row else None
+    if not encrypted:
+        raise RuntimeError("YouTube n’est pas connecté")
+    info = json.loads(_cipher().decrypt(encrypted.encode()))
+    credentials = Credentials.from_authorized_user_info(info, SCOPES)
+    if credentials.expired and credentials.refresh_token:
+        credentials.refresh(GoogleRequest())
+        with SessionLocal() as db:
+            row = db.get(AppSetting, TOKEN_SETTING)
+            row.value = _cipher().encrypt(credentials.to_json().encode()).decode()
+            db.commit()
+    return credentials
+
+
+def is_connected() -> bool:
+    with SessionLocal() as db:
+        return db.get(AppSetting, TOKEN_SETTING) is not None
+
+
+def upload_video(session_id: str) -> None:
+    redis = redis_connection()
+    cancel_key = f"karting:cancel-upload:{session_id}"
+    with SessionLocal() as db:
+        session = db.get(KartingSession, session_id)
+        if not session or not session.output_path:
+            raise RuntimeError("Aucune vidéo rendue pour cette session")
+        source = settings.output_root / session.output_path
+        title = session.youtube_title or session.title
+        description = session.youtube_description or ""
+        privacy = session.youtube_privacy or "private"
+        session.youtube_status = "uploading"
+        session.youtube_error = None
+        db.commit()
+
+    if not source.is_file():
+        raise RuntimeError("Le fichier vidéo rendu est introuvable")
+
+    service = build("youtube", "v3", credentials=get_credentials(), cache_discovery=False)
+    request = service.videos().insert(
+        part="snippet,status",
+        body={
+            "snippet": {"title": title, "description": description, "categoryId": "17"},
+            "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False},
+        },
+        media_body=MediaFileUpload(str(source), chunksize=8 * 1024 * 1024, resumable=True),
+    )
+    response = None
+    while response is None:
+        if redis.exists(cancel_key):
+            raise RuntimeError("Téléversement annulé")
+        status_value, response = request.next_chunk()
+        if status_value:
+            with SessionLocal() as db:
+                session = db.get(KartingSession, session_id)
+                if session:
+                    session.youtube_progress = int(status_value.progress() * 100)
+                    db.commit()
+    with SessionLocal() as db:
+        session = db.get(KartingSession, session_id)
+        if session:
+            session.youtube_status = "uploaded"
+            session.youtube_video_id = response["id"]
+            session.youtube_progress = 100
+            session.youtube_error = None
+            db.commit()
+    redis.delete(cancel_key)
