@@ -3,11 +3,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from uuid import uuid4
-
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from .config import settings
 from .models import KartingSession
 
@@ -23,7 +18,11 @@ def relative_path(path: Path) -> str:
 def resolve_media_path(relative: str | None) -> Path | None:
     if not relative:
         return None
-    root = settings.media_root.resolve()
+    if relative.startswith("imports/"):
+        root = settings.import_root.resolve()
+        relative = relative.removeprefix("imports/")
+    else:
+        root = settings.media_root.resolve()
     path = (root / relative).resolve()
     if path != root and root not in path.parents:
         raise ValueError("Le fichier doit rester dans le dossier média configuré")
@@ -47,57 +46,19 @@ def list_files(folder: Path) -> tuple[list[Path], list[Path], list[Path]]:
     return sorted(videos), sorted(osvs), sorted(csvs)
 
 
-def _match(video: Path, candidates: list[Path]) -> list[Path]:
-    exact = [p for p in candidates if p.stem.lower() == video.stem.lower()]
-    return exact or (candidates if len(candidates) == 1 else [])
-
-
-def scan_sessions(db: Session) -> dict[str, int]:
+def scan_media() -> dict[str, int]:
     root = settings.media_root.resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Dossier média inaccessible: {root}")
     scanned = 0
-    created = 0
     for folder, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         current = Path(folder)
-        videos, osvs, csvs = [], [], []
         for filename in files:
             path = current / filename
-            if filename.startswith(".") or path.is_symlink():
-                continue
-            suffix = path.suffix.lower()
-            if suffix in VIDEO_SUFFIXES:
-                videos.append(path)
-            elif suffix == OSV_SUFFIX:
-                osvs.append(path)
-            elif suffix == CSV_SUFFIX:
-                csvs.append(path)
-        for video in sorted(videos):
-            scanned += 1
-            rel_video = relative_path(video)
-            existing = db.scalar(select(KartingSession).where(KartingSession.video_path == rel_video))
-            matched_osvs = _match(video, osvs)
-            matched_csv = _match(video, csvs)
-            if existing:
-                existing.title = video.stem
-                if not json.loads(existing.osv_paths or "[]") and matched_osvs:
-                    existing.osv_paths = json.dumps([relative_path(p) for p in matched_osvs])
-                if not existing.csv_path and matched_csv:
-                    existing.csv_path = relative_path(matched_csv[0])
-                continue
-            session = KartingSession(
-                id=str(uuid4()),
-                title=video.stem,
-                folder=relative_path(current) if current != root else "",
-                video_path=rel_video,
-                osv_paths=json.dumps([relative_path(p) for p in matched_osvs]),
-                csv_path=relative_path(matched_csv[0]) if matched_csv else None,
-            )
-            db.add(session)
-            created += 1
-    db.commit()
-    return {"videos_scanned": scanned, "sessions_created": created}
+            if not filename.startswith(".") and not path.is_symlink() and path.suffix.lower() in VIDEO_SUFFIXES:
+                scanned += 1
+    return {"videos_scanned": scanned}
 
 
 def serialize_session(session: KartingSession) -> dict:

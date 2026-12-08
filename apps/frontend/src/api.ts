@@ -39,12 +39,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function uploadCsv(file: File): Promise<KartingSession> {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await fetch('/api/import/csv', { method: 'POST', credentials: 'same-origin', body: form });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? `Erreur ${response.status}`);
+  }
+  return response.json() as Promise<KartingSession>;
+}
+
 export const api = {
   me: () => request<{ email: string }>('/api/auth/me'),
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
-  scan: () => request<{ videos_scanned: number; sessions_created: number }>('/api/scan', { method: 'POST' }),
+  scan: () => request<{ videos_scanned: number }>('/api/scan', { method: 'POST' }),
+  importCsv: uploadCsv,
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),
   sources: (id: string, data: { video_path: string | null; osv_paths: string[]; csv_path: string | null }) =>
     request<KartingSession>(`/api/sessions/${id}/sources`, { method: 'PATCH', body: JSON.stringify(data) }),

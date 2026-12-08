@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, Play, RefreshCw, Search, Settings2, Upload,
@@ -41,6 +41,8 @@ function App() {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
   const [scanBusy, setScanBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const csvInput = useRef<HTMLInputElement>(null);
   const [savingSources, setSavingSources] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [youtubeTitle, setYoutubeTitle] = useState('');
@@ -86,8 +88,22 @@ function App() {
 
   async function scan() {
     setScanBusy(true);
-    try { const result = await api.scan(); await load(); setToast(`${result.videos_scanned} vidéo(s) parcourue(s) · ${result.sessions_created} nouvelle(s) session(s)`); }
+    try { const result = await api.scan(); await load(); if (selected) setCandidates(await api.candidates(selected.id)); setToast(`${result.videos_scanned} vidéo(s) trouvée(s) sur le NAS · importe un CSV pour créer un run`); }
     catch (e) { setToast((e as Error).message); } finally { setScanBusy(false); }
+  }
+
+  async function importCsv(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setImportBusy(true);
+    try {
+      const created = await api.importCsv(file);
+      await load();
+      setSelectedId(created.id);
+      setToast(`Run « ${created.title} » importé`);
+    } catch (e) { setToast((e as Error).message); }
+    finally { setImportBusy(false); }
   }
 
   async function saveSources(videoPath: string | null, osvPaths: string[], csvPath: string | null) {
@@ -135,21 +151,21 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       <div className="content-wrap">
-        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Retrouve tes runs, synchronise les données MyChron et prépare tes vidéos.</p></div><button className="primary" onClick={scan} disabled={scanBusy}>{scanBusy ? <LoaderCircle className="spin" size={17} /> : <RefreshCw size={16} />} Scanner le NAS</button></section>
+        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><button className="secondary" onClick={scan} disabled={scanBusy}>{scanBusy ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={14} />} Actualiser les médias NAS</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
-          <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>SESSIONS INDEXÉES</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
+          <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
           <div className="stat-card"><span className="stat-icon amber"><Zap size={16} /></span><div><small>RENDU EN COURS</small><strong>{sessions.filter(s => ['queued', 'processing'].includes(s.render_status)).length.toString().padStart(2, '0')}</strong></div><span className="stat-foot">file vidéo</span></div>
           <div className="stat-card"><span className="stat-icon violet"><Youtube size={16} /></span><div><small>YOUTUBE</small><strong>{connected ? 'ON' : '—'}</strong></div><span className="stat-foot">{connected ? 'chaîne autorisée' : 'à connecter'}</span></div>
         </section>
 
         <section className="session-layout">
           <div className="session-list-panel panel">
-            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div><button className="icon-button" onClick={scan} title="Scanner le NAS"><RefreshCw size={15} /></button></div>
+            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div><button className="icon-button" onClick={scan} title="Actualiser les médias NAS"><RefreshCw size={15} /></button></div>
             <div className="search-box"><Search size={16} /><input placeholder="Rechercher une session…" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <div className="session-list">
               {filtered.map((item, index) => <button key={item.id} className={`session-card ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => setSelectedId(item.id)}>
-                <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || 'Dossier racine'}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} /></button>)}
-              {!filtered.length && <div className="empty-list"><div className="empty-graphic"><Film size={25} /></div><b>Aucune session trouvée</b><span>Scanne le dossier NAS pour indexer tes vidéos.</span><button className="secondary small" onClick={scan}>Scanner les médias</button></div>}
+                <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || (item.csv_path?.startsWith('imports/') ? 'CSV MyChron importé' : 'Dossier racine')}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} /></button>)}
+              {!filtered.length && <div className="empty-list"><div className="empty-graphic"><Film size={25} /></div><b>Aucun run importé</b><span>Choisis un export CSV MyChron pour créer ton premier run.</span><button className="secondary small" onClick={() => csvInput.current?.click()}>Importer un CSV</button></div>}
             </div>
             <div className="library-foot"><span className="live-dot" /> Lecture depuis le serveur média</div>
           </div>
@@ -184,7 +200,7 @@ function App() {
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
               </div>
             </div>
-          </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Scanne le NAS pour indexer une vidéo de karting.</p><button className="primary" onClick={scan}><RefreshCw size={15} /> Scanner le NAS</button></div>}
+          </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Importe le CSV MyChron du run pour commencer.</p><button className="primary" onClick={() => csvInput.current?.click()}><Upload size={15} /> Importer un CSV</button></div>}
         </section>
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>

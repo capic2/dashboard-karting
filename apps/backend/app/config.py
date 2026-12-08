@@ -9,6 +9,7 @@ from pathlib import Path
 class Settings:
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./data/karting.db")
     media_root: Path = Path(os.getenv("KARTING_MEDIA_ROOT", "/media/karting"))
+    import_root: Path = Path(os.getenv("KARTING_IMPORT_ROOT", "./data/imports"))
     output_root: Path = Path(os.getenv("KARTING_OUTPUT_ROOT", "/outputs"))
     redis_url: str = os.getenv("REDIS_URL", "redis://parapente-redis:6379/0")
     render_queue: str = os.getenv("KARTING_RENDER_QUEUE", "karting_video_exports")
