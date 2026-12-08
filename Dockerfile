@@ -1,6 +1,6 @@
-FROM node:22-alpine AS frontend-build
+FROM node:26-alpine AS frontend-build
 WORKDIR /src
-RUN corepack enable
+RUN npm install --global pnpm@9.15.4
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend/package.json apps/frontend/package.json
 RUN pnpm install --frozen-lockfile

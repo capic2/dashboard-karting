@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
-from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, scan_media, serialize_session
+from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
 from .schemas import LoginRequest, SourceUpdate, YouTubeUploadRequest
@@ -101,14 +101,6 @@ def logout(response: Response, _user: str = AuthUser):
 @app.get("/api/auth/me")
 def who_am_i(user: str = AuthUser):
     return {"email": user}
-
-
-@app.post("/api/scan")
-def scan(_user: str = AuthUser):
-    try:
-        return scan_media()
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/api/import/csv")
