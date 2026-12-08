@@ -8,9 +8,13 @@ COPY apps/frontend/ apps/frontend/
 RUN pnpm --dir apps/frontend build
 
 FROM python:3.12-slim AS app
+ARG KARTING_DEPLOY_VERSION=0.1.0
+ARG KARTING_RELEASE_NOTES_URL=
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/backend \
+    KARTING_DEPLOY_VERSION=${KARTING_DEPLOY_VERSION} \
+    KARTING_RELEASE_NOTES_URL=${KARTING_RELEASE_NOTES_URL} \
     GOPRO_OVERLAY_ROOT=/opt/gopro-overlay
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
