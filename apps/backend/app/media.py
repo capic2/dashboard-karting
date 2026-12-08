@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+from functools import lru_cache
 from pathlib import Path
 from .config import settings
 from .models import KartingSession
@@ -8,6 +11,36 @@ from .models import KartingSession
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v"}
 OSV_SUFFIX = ".osv"
 CSV_SUFFIX = ".csv"
+
+
+@lru_cache(maxsize=256)
+def _probe_video_duration(path: str, _modified_ns: int, _size: int) -> int | None:
+    executable = shutil.which("ffprobe")
+    if not executable:
+        return None
+    try:
+        result = subprocess.run(
+            [executable, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        duration = float(result.stdout.strip())
+        return round(duration) if duration >= 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def video_duration_seconds(relative_path_value: str | None) -> int | None:
+    try:
+        path = resolve_media_path(relative_path_value)
+        if not path or path.suffix.lower() not in VIDEO_SUFFIXES:
+            return None
+        stat = path.stat()
+    except (OSError, ValueError):
+        return None
+    return _probe_video_duration(str(path), stat.st_mtime_ns, stat.st_size)
 
 
 def relative_path(path: Path) -> str:
@@ -53,6 +86,7 @@ def serialize_session(session: KartingSession) -> dict:
         "run_at": session.run_at or (session.created_at.isoformat() if session.created_at else None),
         "track": session.track,
         "video_path": session.video_path,
+        "video_duration_seconds": video_duration_seconds(session.video_path),
         "osv_paths": json.loads(session.osv_paths or "[]"),
         "csv_path": session.csv_path,
         "video_url": f"/api/sessions/{session.id}/video" if session.video_path else None,
