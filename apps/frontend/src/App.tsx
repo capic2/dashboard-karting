@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
-  Trash2, SquarePlay, Youtube, Zap,
+  Trash2, SquarePlay, Zap,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
