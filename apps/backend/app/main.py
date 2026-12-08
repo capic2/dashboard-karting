@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import secrets
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -145,6 +146,30 @@ def list_sessions(_user: str = AuthUser, db: Session = Depends(get_db)):
 @app.get("/api/sessions/{session_id}")
 def session_detail(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
     return serialize_session(get_session(db, session_id))
+
+
+@app.delete("/api/sessions/{session_id}", status_code=204)
+def delete_session(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
+    session = get_session(db, session_id)
+    if session.render_status in {"queued", "processing"} or session.youtube_status in {"queued", "uploading"}:
+        raise HTTPException(status_code=409, detail="Annule le rendu ou l’envoi YouTube avant de supprimer ce run")
+
+    output_dir = (settings.output_root / session.id).resolve()
+    output_root = settings.output_root.resolve()
+    if output_root not in output_dir.parents:
+        raise HTTPException(status_code=400, detail="Dossier de rendu invalide")
+    imported_csv = None
+    if session.csv_path == f"imports/{session.id}.csv":
+        imported_csv = (settings.import_root / f"{session.id}.csv").resolve()
+        if settings.import_root.resolve() not in imported_csv.parents:
+            raise HTTPException(status_code=400, detail="Fichier CSV importé invalide")
+
+    db.delete(session)
+    db.commit()
+    shutil.rmtree(output_dir, ignore_errors=True)
+    if imported_csv:
+        imported_csv.unlink(missing_ok=True)
+    return Response(status_code=204)
 
 
 @app.get("/api/sessions/{session_id}/candidates")
