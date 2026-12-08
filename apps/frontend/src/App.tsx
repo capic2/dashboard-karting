@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, Play, RefreshCw, Search, Settings2, Upload,
-  Youtube, Zap,
+  Trash2, Youtube, Zap,
 } from 'lucide-react';
 import { api, type Candidates, type KartingSession } from './api';
 
@@ -41,6 +41,7 @@ function App() {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
   const [scanBusy, setScanBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
   const [savingSources, setSavingSources] = useState(false);
@@ -113,6 +114,18 @@ function App() {
     catch (e) { setToast((e as Error).message); } finally { setSavingSources(false); }
   }
 
+  async function deleteSession(session: KartingSession) {
+    const title = session.title.replaceAll('_', ' ');
+    if (!window.confirm(`Supprimer le run « ${title} » ? Le CSV importé et le rendu local seront supprimés. Les fichiers source du NAS et une éventuelle vidéo YouTube resteront en place.`)) return;
+    setDeletingId(session.id);
+    try {
+      await api.deleteSession(session.id);
+      await load();
+      setToast(`Run « ${title} » supprimé`);
+    } catch (e) { setToast((e as Error).message); }
+    finally { setDeletingId(null); }
+  }
+
   async function render() {
     if (!selected) return;
     try { await api.render(selected.id); await load(); setToast('Rendu ajouté à la file'); }
@@ -163,8 +176,14 @@ function App() {
             <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div><button className="icon-button" onClick={scan} title="Actualiser les médias NAS"><RefreshCw size={15} /></button></div>
             <div className="search-box"><Search size={16} /><input placeholder="Rechercher une session…" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <div className="session-list">
-              {filtered.map((item, index) => <button key={item.id} className={`session-card ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => setSelectedId(item.id)}>
-                <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || (item.csv_path?.startsWith('imports/') ? 'CSV MyChron importé' : 'Dossier racine')}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} /></button>)}
+              {filtered.map((item, index) => <div key={item.id} className={`session-row ${selected?.id === item.id ? 'selected' : ''}`}>
+                <button className="session-card" onClick={() => setSelectedId(item.id)}>
+                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.folder || (item.csv_path?.startsWith('imports/') ? 'CSV MyChron importé' : 'Dossier racine')}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
+                </button>
+                <button className="icon-button delete-session" onClick={() => deleteSession(item)} disabled={deletingId === item.id || isBusy(item)} title={isBusy(item) ? 'Annule le rendu ou l’envoi en cours avant de supprimer' : 'Supprimer le run'} aria-label={`Supprimer ${item.title.replaceAll('_', ' ')}`}>
+                  {deletingId === item.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}
+                </button>
+              </div>)}
               {!filtered.length && <div className="empty-list"><div className="empty-graphic"><Film size={25} /></div><b>Aucun run importé</b><span>Choisis un export CSV MyChron pour créer ton premier run.</span><button className="secondary small" onClick={() => csvInput.current?.click()}>Importer un CSV</button></div>}
             </div>
             <div className="library-foot"><span className="live-dot" /> Lecture depuis le serveur média</div>
