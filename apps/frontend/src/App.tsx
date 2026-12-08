@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Upload,
-  Trash2, Youtube, Zap,
+  Trash2, SquarePlay, Zap,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
@@ -199,7 +199,7 @@ function App() {
       <div className="sidebar-spacer" />
       <div className="integrations">
         <div className="integration-head"><span>INTÉGRATIONS</span><Settings2 size={14} /></div>
-        <div className="integration-row"><span className="integration-icon"><Youtube size={15} /></span><span>YouTube</span><span className={`connection ${connected ? 'on' : ''}`}>{connected ? 'Connecté' : 'À connecter'}</span></div>
+        <div className="integration-row"><span className="integration-icon"><SquarePlay size={15} /></span><span>YouTube</span><span className={`connection ${connected ? 'on' : ''}`}>{connected ? 'Connecté' : 'À connecter'}</span></div>
         {!connected && <button className="connect-link" onClick={connectYoutube}>Connecter la chaîne <ArrowRightIcon /></button>}
       </div>
       <div className="profile"><div className="avatar">{user.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><b>{user}</b><span>Compte personnel</span></div><button title="Déconnexion" className="icon-button" onClick={async () => { await api.logout(); setUser(null); }}><LogOut size={16} /></button></div>
@@ -212,7 +212,7 @@ function App() {
         <section className="stat-row">
           <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
           <div className="stat-card"><span className="stat-icon amber"><Zap size={16} /></span><div><small>RENDU EN COURS</small><strong>{sessions.filter(s => ['queued', 'processing'].includes(s.render_status)).length.toString().padStart(2, '0')}</strong></div><span className="stat-foot">file vidéo</span></div>
-          <div className="stat-card"><span className="stat-icon violet"><Youtube size={16} /></span><div><small>YOUTUBE</small><strong>{connected ? 'ON' : '—'}</strong></div><span className="stat-foot">{connected ? 'chaîne autorisée' : 'à connecter'}</span></div>
+          <div className="stat-card"><span className="stat-icon violet"><SquarePlay size={16} /></span><div><small>YOUTUBE</small><strong>{connected ? 'ON' : '—'}</strong></div><span className="stat-foot">{connected ? 'chaîne autorisée' : 'à connecter'}</span></div>
         </section>
 
         <section className="session-layout">
@@ -253,14 +253,14 @@ function App() {
             <div className="action-grid">
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
                 {['queued', 'processing'].includes(selected.render_status) ? <div className="job-state"><div className="job-line"><span>{selected.render_message || 'Rendu en cours'}</span><strong>{selected.render_progress}%</strong></div><div className="progress"><i style={{ width: `${Math.max(4, selected.render_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelRender(selected.id).then(load)}>Annuler le rendu</button></div>
-                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><Youtube size={14} /> Envoyer sur YouTube</button></div>
+                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><SquarePlay size={14} /> Envoyer sur YouTube</button></div>
                     : <button className="primary action-button" onClick={render} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer le rendu' : 'Générer le rendu'} <ArrowRightIcon /></button>}
                 {selected.render_status === 'failed' && <div className="inline-error">{selected.render_message}</div>}
               </div>
-              <div className="panel youtube-card"><div className="action-icon red"><Youtube size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
+              <div className="panel youtube-card"><div className="action-icon red"><SquarePlay size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
                 {selected.youtube_status === 'uploading' || selected.youtube_status === 'queued' ? <div className="job-state"><div className="job-line"><span>{selected.youtube_status === 'queued' ? 'En attente d’envoi' : 'Envoi en cours'}</span><strong>{selected.youtube_progress}%</strong></div><div className="progress red-progress"><i style={{ width: `${Math.max(4, selected.youtube_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelUpload(selected.id).then(load)}>Annuler l’envoi</button></div>
                   : selected.youtube_status === 'uploaded' && selected.youtube_video_id ? <div className="render-ready"><span className="status-ok"><Check size={13} /> EN LIGNE</span><a className="secondary small" href={`https://www.youtube.com/watch?v=${selected.youtube_video_id}`} target="_blank" rel="noreferrer">Voir la vidéo ↗</a></div>
-                    : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><Youtube size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
+                    : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><SquarePlay size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
               </div>
             </div>
@@ -269,7 +269,7 @@ function App() {
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>
     </main>
-    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><Youtube size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
+    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
     {appVersion && <VersionBadge appVersion={appVersion} />}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast}<span>×</span></button>}
   </div>;
