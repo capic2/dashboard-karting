@@ -187,7 +187,13 @@ function App() {
     if (params.get('youtube') === 'error') { setToast('La connexion YouTube a échoué'); history.replaceState({}, '', '/'); }
   }, [load]);
 
-  const filtered = useMemo(() => sessions.filter(item => item.title.toLowerCase().includes(search.toLowerCase())), [sessions, search]);
+  const filtered = useMemo(() => sessions
+    .filter(item => item.title.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => {
+      const dateA = Date.parse(a.run_at || a.created_at || '') || 0;
+      const dateB = Date.parse(b.run_at || b.created_at || '') || 0;
+      return dateB - dateA;
+    }), [sessions, search]);
 
   async function importCsv(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
