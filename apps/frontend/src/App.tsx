@@ -190,7 +190,7 @@ function App() {
   if (!user) return <Login appVersion={appVersion} onLogin={() => { setLoading(true); api.me().then(r => { setUser(r.email); load(); }).catch(() => setLoading(false)); }} />;
   if (loading) return <div className="boot"><LoaderCircle className="spin" /> Chargement de l’espace karting</div>;
 
-  return <div className="app-shell">
+  return <div className="app-shell flex min-h-screen">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
@@ -205,7 +205,7 @@ function App() {
       <div className="profile"><div className="avatar">{user.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><b>{user}</b><span>Compte personnel</span></div><button title="Déconnexion" className="icon-button" onClick={async () => { await api.logout(); setUser(null); }}><LogOut size={16} /></button></div>
     </aside>
 
-    <main className="main-area">
+    <main className="main-area min-w-0 flex-1">
       <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       <div className="content-wrap">
         <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
