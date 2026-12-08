@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
-from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, scan_sessions, serialize_session
+from .media import VIDEO_SUFFIXES, relative_path, resolve_media_path, scan_media, serialize_session
 from .models import KartingSession
 from .queueing import redis_connection, render_queue, youtube_queue
 from .schemas import LoginRequest, SourceUpdate, YouTubeUploadRequest
@@ -27,6 +28,7 @@ from .youtube import finish_authorization, is_connected, start_authorization
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
 Base.metadata.create_all(bind=engine)
 settings.output_root.mkdir(parents=True, exist_ok=True)
+settings.import_root.mkdir(parents=True, exist_ok=True)
 
 
 def get_session(db: Session, session_id: str) -> KartingSession:
@@ -43,6 +45,8 @@ def _validate_relpath(value: str, suffixes: set[str]) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not path or path.suffix.lower() not in suffixes:
         raise HTTPException(status_code=400, detail="Type de fichier non pris en charge")
+    if value.startswith("imports/"):
+        return f"imports/{path.relative_to(settings.import_root.resolve()).as_posix()}"
     return relative_path(path)
 
 
@@ -81,11 +85,37 @@ def who_am_i(user: str = AuthUser):
 
 
 @app.post("/api/scan")
-def scan(_user: str = AuthUser, db: Session = Depends(get_db)):
+def scan(_user: str = AuthUser):
     try:
-        return scan_sessions(db)
+        return scan_media()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/import/csv")
+async def import_csv(file: UploadFile = File(...), _user: str = AuthUser, db: Session = Depends(get_db)):
+    filename = Path(file.filename or "").name
+    if not filename or Path(filename).suffix.lower() != ".csv":
+        raise HTTPException(status_code=400, detail="Sélectionnez un fichier CSV MyChron")
+    content = await file.read(50 * 1024 * 1024 + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="Le fichier CSV est vide")
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Le fichier CSV dépasse 50 Mo")
+
+    session_id = str(uuid4())
+    stored_path = settings.import_root / f"{session_id}.csv"
+    stored_path.write_bytes(content)
+    title = Path(filename).stem.strip() or "Run MyChron"
+    session = KartingSession(
+        id=session_id,
+        title=title[:255],
+        folder="",
+        csv_path=f"imports/{session_id}.csv",
+    )
+    db.add(session)
+    db.commit()
+    return serialize_session(session)
 
 
 @app.get("/api/sessions")
@@ -106,16 +136,25 @@ def source_candidates(session_id: str, _user: str = AuthUser, db: Session = Depe
     root = settings.media_root.resolve()
     if folder != root and root not in folder.parents:
         raise HTTPException(status_code=400, detail="Dossier session invalide")
-    if not folder.is_dir():
-        return {"videos": [], "osvs": [], "csvs": []}
     result: dict[str, list[dict[str, str]]] = {"videos": [], "osvs": [], "csvs": []}
-    for path in sorted(folder.iterdir()):
-        if not path.is_file() or path.is_symlink():
-            continue
-        suffix = path.suffix.lower()
-        kind = "videos" if suffix in VIDEO_SUFFIXES else "osvs" if suffix == ".osv" else "csvs" if suffix == ".csv" else None
-        if kind:
-            result[kind].append({"path": relative_path(path), "name": path.name})
+    search_root = root if not session.folder else folder
+    if search_root.is_dir():
+        for current, dirs, files in os.walk(search_root, followlinks=False):
+            dirs[:] = [name for name in dirs if not name.startswith(".")]
+            current_dir = Path(current)
+            for filename in sorted(files):
+                path = current_dir / filename
+                if filename.startswith(".") or path.is_symlink():
+                    continue
+                suffix = path.suffix.lower()
+                kind = "videos" if suffix in VIDEO_SUFFIXES else "osvs" if suffix == ".osv" else "csvs" if suffix == ".csv" else None
+                if kind:
+                    display_name = path.relative_to(search_root).as_posix()
+                    result[kind].append({"path": relative_path(path), "name": display_name})
+    if session.csv_path and session.csv_path.startswith("imports/"):
+        imported_csv = resolve_media_path(session.csv_path)
+        if imported_csv:
+            result["csvs"].insert(0, {"path": session.csv_path, "name": imported_csv.name})
     return result
 
 

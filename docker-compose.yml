@@ -2,6 +2,7 @@ name: dashboard-karting
 
 x-karting-env: &karting-env
   DATABASE_URL: sqlite:////data/karting.db
+  KARTING_IMPORT_ROOT: /data/imports
   KARTING_MEDIA_ROOT: /media/karting
   KARTING_OUTPUT_ROOT: /outputs
   REDIS_URL: redis://parapente-redis:6379/0
