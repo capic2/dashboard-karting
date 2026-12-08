@@ -55,6 +55,7 @@ export const api = {
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
+  deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
   scan: () => request<{ videos_scanned: number }>('/api/scan', { method: 'POST' }),
   importCsv: uploadCsv,
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),
