@@ -23,6 +23,7 @@ class KartingSession(Base):
     video_path: Mapped[str | None] = mapped_column(String(2048))
     youtube_source_url: Mapped[str | None] = mapped_column(String(512))
     layout_id: Mapped[str] = mapped_column(String(255), nullable=False, default="layout_karting_1080.xml")
+    overlay_layout_json: Mapped[str | None] = mapped_column(Text)
     gpx_offset_seconds: Mapped[float] = mapped_column(default=0.0, nullable=False)
     publish_after_render: Mapped[bool] = mapped_column(default=False, nullable=False)
     osv_paths: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

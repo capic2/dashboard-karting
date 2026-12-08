@@ -179,6 +179,7 @@ def serialize_session(session: KartingSession) -> dict:
         "video_path": session.video_path,
         "youtube_source_url": session.youtube_source_url,
         "layout_id": session.layout_id,
+        "overlay_layout": json.loads(session.overlay_layout_json) if session.overlay_layout_json else [],
         "gpx_offset_seconds": session.gpx_offset_seconds,
         "duration_seconds": session_duration_seconds(session),
         "osv_paths": json.loads(session.osv_paths or "[]"),
