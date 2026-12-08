@@ -66,6 +66,8 @@ def serialize_session(session: KartingSession) -> dict:
         "id": session.id,
         "title": session.title,
         "folder": session.folder,
+        "run_at": session.run_at or (session.created_at.isoformat() if session.created_at else None),
+        "track": session.track,
         "video_path": session.video_path,
         "osv_paths": json.loads(session.osv_paths or "[]"),
         "csv_path": session.csv_path,

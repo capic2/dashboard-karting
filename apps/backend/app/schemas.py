@@ -14,6 +14,11 @@ class SourceUpdate(BaseModel):
     csv_path: str | None = None
 
 
+class SessionDetailsUpdate(BaseModel):
+    run_at: str | None = None
+    track: str | None = Field(default=None, max_length=255)
+
+
 class YouTubeUploadRequest(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=5000)
