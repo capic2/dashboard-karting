@@ -52,7 +52,7 @@ def health():
 
 
 @app.post("/api/auth/login")
-def login(payload: LoginRequest, response: Response):
+def login(payload: LoginRequest, request: Request, response: Response):
     if not secrets.compare_digest(payload.email.lower(), settings.admin_email.lower()) or not verify_password(
         payload.password
     ):
@@ -62,7 +62,7 @@ def login(payload: LoginRequest, response: Response):
         "karting_token",
         token,
         httponly=True,
-        secure=settings.frontend_origin.startswith("https://"),
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=12 * 60 * 60,
     )

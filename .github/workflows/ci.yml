@@ -1,4 +1,4 @@
-name: CI
+name: CI - Nx Monorepo
 
 on:
   pull_request:
@@ -8,7 +8,48 @@ on:
 permissions:
   contents: read
 
+env:
+  NX_NO_CLOUD: true
+
 jobs:
+  validate:
+    name: Validate Nx projects
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache Nx tasks
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}-
+            nx-${{ runner.os }}-
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and type-check Nx projects
+        run: pnpm exec nx run-many -t build,typecheck --all --parallel=5
+
   docker-build:
     name: Build application image
     runs-on: ubuntu-latest
