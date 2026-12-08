@@ -2,7 +2,7 @@ FROM node:26-alpine AS frontend-build
 ARG KARTING_DEPLOY_VERSION=0.1.0
 ENV VITE_APP_VERSION=${KARTING_DEPLOY_VERSION}
 WORKDIR /src
-RUN npm install --global pnpm@9.15.4
+RUN npm install --global pnpm@12.26.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend/package.json apps/frontend/package.json
 RUN pnpm install --frozen-lockfile
