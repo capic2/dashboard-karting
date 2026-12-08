@@ -5,6 +5,7 @@
     "nodeMaxMemory": 1536
   },
   "prHourlyLimit": 10,
+  "semanticCommits": "enabled",
   "description": "Les PR Renovate reçoivent les labels de suivi utilisés par le dashboard parapente.",
   "labels": ["renovate", "skip-nx-cloud"],
   "pip_requirements": {
