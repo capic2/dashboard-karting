@@ -61,7 +61,7 @@ async function uploadCsv(file: File): Promise<KartingSession> {
 }
 
 export const api = {
-  version: () => request<AppVersion>('/api/version'),
+  version: () => request<AppVersion>('/api/version', { cache: 'no-store' }),
   me: () => request<{ email: string }>('/api/auth/me'),
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
