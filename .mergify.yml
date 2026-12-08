@@ -1,0 +1,122 @@
+merge_queue:
+  max_parallel_checks: 5
+queue_rules:
+  - name: default
+    merge_method: squash
+    update_method: merge
+    batch_size: 5
+    # Queue PRs before CI completes; validate the updated queue batch before merge.
+    branch_protection_injection_mode: merge
+    commit_message_format:
+      title: pr-title
+      body: pr-body
+    queue_conditions:
+      - base=main
+      - "#approved-reviews-by>=0"
+    merge_conditions:
+      - check-success=Build application image
+      - base=main
+      - "#approved-reviews-by>=0"
+pull_request_rules:
+  - name: Auto-merge avec label automerge
+    conditions:
+      - base=main
+      - label=automerge
+      - "#changes-requested-reviews-by=0"
+    actions:
+      queue:
+        name: default
+  - name: Auto-merge Renovate patches SECURITY
+    conditions:
+      - base=main
+      - author=renovate[bot]
+      - check-success=Build application image
+      - title~=^(fix|chore)\(deps\):.*\[SECURITY\]
+    actions:
+      queue:
+        name: default
+      label:
+        add:
+          - renovate
+          - automerge
+      review:
+        type: APPROVE
+        message: |
+          Auto-approuve par Mergify
+          Mise a jour de securite - Tous les tests passent
+  - name: Auto-merge Renovate patches
+    conditions:
+      - base=main
+      - author=renovate[bot]
+      - check-success=Build application image
+      - "title~=^fix\\(deps\\):"
+      - -title~=major
+    actions:
+      queue:
+        name: default
+      label:
+        add:
+          - renovate
+          - automerge
+      review:
+        type: APPROVE
+        message: |
+          Auto-approuve par Mergify
+          Mise a jour de dependance patch - Tous les tests passent
+  - name: Auto-merge Renovate minors
+    conditions:
+      - base=main
+      - author=renovate[bot]
+      - check-success=Build application image
+      - "title~=^chore\\(deps\\):"
+      - -title~=major
+    actions:
+      queue:
+        name: default
+      label:
+        add:
+          - renovate
+          - automerge
+      review:
+        type: APPROVE
+        message: |
+          Auto-approuve par Mergify
+          Mise a jour de dependance minor - Tous les tests passent
+  - name: Label Renovate PRs majors - review manuelle requise
+    conditions:
+      - base=main
+      - author=renovate[bot]
+      - title~=major
+    actions:
+      label:
+        add:
+          - renovate
+          - needs-review
+      comment:
+        message: >
+          Mise a jour majeure detectee
+
+
+          Cette PR contient une mise a jour majeure qui necessite une review
+          manuelle.
+
+          Veuillez verifier les breaking changes avant de merger.
+
+
+          Une fois valide, ajoutez le label automerge pour declencher le merge
+          automatique.
+merge_protections:
+  - name: Verification de la CI
+    description: Le build Docker doit passer
+    if:
+      - base=main
+    success_conditions:
+      - check-success=Build application image
+  - name: Pas de changements demandes
+    description: Aucune review avec changements demandes
+    if:
+      - base=main
+    success_conditions:
+      - "#changes-requested-reviews-by=0"
+merge_protections_settings:
+  reporting_method: check-runs

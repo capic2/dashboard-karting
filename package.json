@@ -1,0 +1,16 @@
+{
+  "name": "dashboard-karting",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "nx run-many -t serve -p frontend,backend --parallel",
+    "build": "nx run-many -t build --all",
+    "typecheck": "nx run frontend:typecheck",
+    "lint": "nx run-many -t lint --all",
+    "graph": "nx graph"
+  },
+  "devDependencies": {
+    "nx": "20.4.6"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "backend",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/backend",
+  "projectType": "application",
+  "tags": ["type:app", "scope:backend", "language:python"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 -m compileall -q app",
+        "cwd": "apps/backend"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+        "cwd": "apps/backend",
+        "env": {"PYTHONPATH": "."}
+      }
+    },
+    "video-worker": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 -m app.worker karting_video_exports",
+        "cwd": "apps/backend",
+        "env": {"PYTHONPATH": "."}
+      }
+    },
+    "youtube-worker": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 -m app.worker karting_youtube_uploads",
+        "cwd": "apps/backend",
+        "env": {"PYTHONPATH": "."}
+      }
+    }
+  }
+}

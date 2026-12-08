@@ -40,8 +40,8 @@ services:
       - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
       - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting:ro
       - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
-    expose:
-      - "8000"
+    ports:
+      - "${KARTING_BIND_IP:-192.168.1.106}:8002:8000"
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
       interval: 30s

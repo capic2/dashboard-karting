@@ -23,20 +23,22 @@ Dans Portainer, conserver le stack `dashboard-karting` et son endpoint 2. Le fic
 docker build -t dashboard-karting:latest .
 ```
 
-Créer le stack Portainer à partir de `docker-compose.yml` et renseigner ses variables d’environnement (voir `.env.example`). Le stack reprend les mécanismes du dashboard parapente adaptés au karting : sauvegarde SQLite en ligne, contrôle d’intégrité, empreinte SHA-256, rétention locale et Google Drive, vérification de santé de chaque service, redémarrage automatique, rotation des journaux et workers séparés pour les rendus et YouTube. Il réutilise le dossier de configuration rclone du parapente, monté en écriture pour permettre le renouvellement OAuth, et enregistre ses sauvegardes dans `dashboard-karting/database-backups` sur Google Drive. Le stack rejoint les réseaux Docker existants `apps_default` et `dashboard-parapente_parapente-network`, sans créer un autre Redis ni une autre base de données. Dans Nginx Proxy Manager, créer un Proxy Host pour `karting.capic.ignorelist.com` vers `dashboard-karting:8000`. Déclarer la même URL `/api/youtube/callback` dans le client OAuth Google.
+Créer le stack Portainer à partir de `docker-compose.yml` et renseigner ses variables d’environnement (voir `.env.example`). Le dashboard est aussi accessible sur le réseau local à `http://192.168.1.106:8002`; `KARTING_BIND_IP` permet d'adapter l'adresse LAN de l'hôte. Le port 8000 de l'hôte reste réservé à Portainer. Le stack reprend les mécanismes du dashboard parapente adaptés au karting : sauvegarde SQLite en ligne, contrôle d’intégrité, empreinte SHA-256, rétention locale et Google Drive, vérification de santé de chaque service, redémarrage automatique, rotation des journaux et workers séparés pour les rendus et YouTube. Il réutilise le dossier de configuration rclone du parapente, monté en écriture pour permettre le renouvellement OAuth, et enregistre ses sauvegardes dans `dashboard-karting/database-backups` sur Google Drive. Le stack rejoint les réseaux Docker existants `apps_default` et `dashboard-parapente_parapente-network`, sans créer un autre Redis ni une autre base de données. Dans Nginx Proxy Manager, créer un Proxy Host pour `karting.capic.ignorelist.com` vers `dashboard-karting:8000`. Déclarer la même URL `/api/youtube/callback` dans le client OAuth Google.
 
 ## Développement local
 
-Installer les dépendances Python et frontend (`pip install -r requirements.txt`, puis `cd frontend && npm ci`), définir `DATABASE_URL`, `KARTING_MEDIA_ROOT`, `KARTING_OUTPUT_ROOT`, `REDIS_URL`, les variables d'authentification et `GOPRO_OVERLAY_ROOT`. Lancer chaque commande dans un terminal séparé :
+Le dépôt utilise Nx pour orchestrer les applications dans `apps/frontend` et `apps/backend`. Installer les dépendances Node avec `corepack pnpm install`, puis les dépendances Python avec `pip install -r apps/backend/requirements.txt`. Définir `DATABASE_URL`, `KARTING_MEDIA_ROOT`, `KARTING_OUTPUT_ROOT`, `REDIS_URL`, les variables d'authentification et `GOPRO_OVERLAY_ROOT`. Lancer chaque commande dans un terminal séparé :
 
 ```bash
-cd frontend && npm run dev
-cd backend && python -m uvicorn app.main:app --reload --port 8000
-cd backend && python -m app.worker karting_video_exports
-cd backend && python -m app.worker karting_youtube_uploads
+corepack pnpm nx serve frontend
+corepack pnpm nx serve backend
+corepack pnpm nx video-worker backend
+corepack pnpm nx youtube-worker backend
 ```
 
-Le serveur Vite relaie déjà les appels `/api` vers `http://localhost:8000`.
+`corepack pnpm nx build` construit les applications et `corepack pnpm nx typecheck frontend` vérifie le frontend. Le serveur Vite relaie déjà les appels `/api` vers `http://localhost:8000`.
+
+Les PR Renovate suivent le workflow du dashboard parapente : elles sont ajoutées au projet GitHub avec les statuts « In progress », « blocked » et « Done ». Le dépôt doit disposer du secret Actions `ADD_TO_PROJECT_PAT`, autorisé à modifier ce projet GitHub.
 
 ## Notes
 

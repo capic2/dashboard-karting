@@ -2,8 +2,9 @@
 data/
 outputs/
 node_modules/
-frontend/node_modules/
-frontend/dist/
+apps/frontend/node_modules/
+apps/frontend/dist/
+.nx/
 __pycache__/
 *.py[cod]
 *.sqlite*
