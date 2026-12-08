@@ -2,7 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
-  Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Upload,
+  Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
   Trash2, SquarePlay, Zap,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
@@ -58,6 +58,15 @@ function localDateTime(value: string | null) {
   if (Number.isNaN(date.getTime())) return '';
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
+}
+
+function formatDuration(seconds: number | null) {
+  if (seconds == null || !Number.isFinite(seconds)) return 'Durée —';
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainingSeconds = total % 60;
+  return `Durée ${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
 function RunDetails({ session, onSaved, onError }: { session: KartingSession; onSaved: (updated: KartingSession) => void; onError: (message: string) => void }) {
@@ -222,7 +231,7 @@ function App() {
             <div className="session-list">
               {filtered.map((item, index) => <div key={item.id} className={`session-row ${selected?.id === item.id ? 'selected' : ''}`}>
                 <button className="session-card" onClick={() => setSelectedId(item.id)}>
-                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span>{item.run_at ? new Date(item.run_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Date à renseigner'} · {item.track || 'Circuit à renseigner'}</span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
+                  <div className="session-thumb"><Film size={20} /><span>{String(index + 1).padStart(2, '0')}</span></div><div className="session-card-copy"><b>{item.title.replaceAll('_', ' ')}</b><span className="run-meta"><span><CalendarDays size={11} /> {item.run_at ? new Date(item.run_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Date à renseigner'}</span><span><MapPin size={11} /> {item.track || 'Circuit à renseigner'}</span><span><Timer size={11} /> {formatDuration(item.video_duration_seconds)}</span></span><div className="session-tags"><span className={item.csv_path ? 'tag good' : 'tag'}>{item.csv_path ? <Check size={11} /> : <span className="tag-dot" />} MyChron</span><span className={item.osv_paths.length ? 'tag good' : 'tag'}>{item.osv_paths.length ? <Check size={11} /> : <span className="tag-dot" />} OSV</span></div></div><ChevronDown className="session-chevron" size={15} />
                 </button>
                 <button className="icon-button delete-session" onClick={() => deleteSession(item)} disabled={deletingId === item.id || isBusy(item)} title={isBusy(item) ? 'Annule le rendu ou l’envoi en cours avant de supprimer' : 'Supprimer le run'} aria-label={`Supprimer ${item.title.replaceAll('_', ' ')}`}>
                   {deletingId === item.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}
