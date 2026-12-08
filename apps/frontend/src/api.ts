@@ -7,6 +7,7 @@ export interface KartingSession {
   video_path: string | null;
   youtube_source_url: string | null;
   layout_id: string;
+  overlay_layout: OverlayWidget[];
   gpx_offset_seconds: number;
   duration_seconds: number | null;
   osv_paths: string[];
@@ -23,6 +24,16 @@ export interface KartingSession {
   youtube_progress: number;
   created_at: string | null;
   ready_to_render: boolean;
+}
+
+export interface OverlayWidget {
+  id: string;
+  metric: string;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  visible: boolean;
 }
 
 export interface Candidates {
@@ -98,7 +109,7 @@ export const api = {
   cancelRender: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'DELETE' }),
   overlayLayouts: () => request<{ layouts: { id: string; name: string }[] }>('/api/overlay/layouts'),
   telemetry: (id: string) => request<{ start_time: string | null; points: TelemetryPoint[]; gpx_offset_seconds: number }>(`/api/sessions/${id}/telemetry`),
-  videoOverlay: (id: string, data: { youtube_source_url: string | null; layout_id: string; gpx_offset_seconds: number }) =>
+  videoOverlay: (id: string, data: { youtube_source_url: string | null; layout_id: string; overlay_layout: OverlayWidget[]; gpx_offset_seconds: number }) =>
     request<KartingSession>(`/api/sessions/${id}/video-overlay`, { method: 'PATCH', body: JSON.stringify(data) }),
   youtube: () => request<{ connected: boolean; channel: string | null }>('/api/youtube/status'),
   youtubeAuthorize: () => request<{ url: string }>('/api/youtube/authorize'),
