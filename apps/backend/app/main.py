@@ -32,6 +32,19 @@ settings.output_root.mkdir(parents=True, exist_ok=True)
 settings.import_root.mkdir(parents=True, exist_ok=True)
 
 
+def get_app_version():
+    version = os.getenv("KARTING_DEPLOY_VERSION", "0.1.0").strip() or "0.1.0"
+    parts = version.split(".")
+    build_date = ".".join(parts[:3]) if len(parts) >= 4 else "local"
+    build_number = int(parts[-1]) if parts and parts[-1].isdigit() else 0
+    return {
+        "version": version,
+        "build_date": build_date,
+        "build_number": build_number,
+        "release_notes_url": os.getenv("KARTING_RELEASE_NOTES_URL") or None,
+    }
+
+
 def get_session(db: Session, session_id: str) -> KartingSession:
     session = db.get(KartingSession, session_id)
     if not session:
@@ -54,6 +67,11 @@ def _validate_relpath(value: str, suffixes: set[str]) -> str:
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "dashboard-karting"}
+
+
+@app.get("/api/version")
+def version_info():
+    return get_app_version()
 
 
 @app.post("/api/auth/login")
