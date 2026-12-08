@@ -8,6 +8,25 @@ import {
 import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
+const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
+
+function isNewerVersion(candidate: string, current: string) {
+  const candidateParts = candidate.split('.').map(Number);
+  const currentParts = current.split('.').map(Number);
+  if ([...candidateParts, ...currentParts].some(part => !Number.isInteger(part))) return false;
+  for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index++) {
+    const difference = (candidateParts[index] ?? 0) - (currentParts[index] ?? 0);
+    if (difference !== 0) return difference > 0;
+  }
+  return false;
+}
+
+function AppUpdateBanner({ version, onReload }: { version: string; onReload: () => void }) {
+  return <div className="app-update-banner" role="status" aria-live="polite">
+    <div><strong>Nouvelle version disponible</strong><span>La version {version} est prête.</span></div>
+    <button className="primary small" onClick={onReload}><RefreshCw size={14} /> Actualiser</button>
+  </div>;
+}
 
 function Login({ onLogin, appVersion }: { onLogin: () => void; appVersion: AppVersion | null }) {
   const [email, setEmail] = useState('');
@@ -105,6 +124,7 @@ function App() {
   const [youtubePrivacy, setYoutubePrivacy] = useState('private');
   const [loading, setLoading] = useState(true);
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
+  const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
 
   const load = useCallback(async () => {
@@ -119,7 +139,17 @@ function App() {
   }, []);
 
   useEffect(() => {
-    api.version().then(setAppVersion).catch(() => setAppVersion(null));
+    let active = true;
+    const checkVersion = () => api.version().then(version => {
+      if (!active) return;
+      setAppVersion(version);
+      setAvailableVersion(isNewerVersion(version.version, clientVersion) ? version.version : null);
+    }).catch(() => {
+      if (active) setAppVersion(null);
+    });
+    void checkVersion();
+    const timer = window.setInterval(checkVersion, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -134,8 +164,21 @@ function App() {
 
   useEffect(() => {
     if (!selected) { setCandidates(null); return; }
-    api.candidates(selected.id).then(setCandidates).catch(e => setToast((e as Error).message));
+    let active = true;
+    api.candidates(selected.id).then(async found => {
+      if (!active) return;
+      setCandidates(found);
+      if (!selected.osv_paths.length && found.osvs[0]) {
+        const updated = await api.sources(selected.id, {
+          video_path: selected.video_path,
+          osv_paths: [found.osvs[0].path],
+          csv_path: selected.csv_path,
+        });
+        if (active) setSessions(rows => rows.map(row => row.id === updated.id ? updated : row));
+      }
+    }).catch(e => { if (active) setToast((e as Error).message); });
     setYoutubeTitle(selected.youtube_title || selected.title);
+    return () => { active = false; };
   }, [selectedId]);
 
   useEffect(() => {
@@ -200,6 +243,7 @@ function App() {
   if (loading) return <div className="boot"><LoaderCircle className="spin" /> Chargement de l’espace karting</div>;
 
   return <div className="app-shell flex min-h-screen">
+    {availableVersion && <AppUpdateBanner version={availableVersion} onReload={() => window.location.reload()} />}
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
@@ -254,8 +298,7 @@ function App() {
               {!candidates ? <div className="subtle">Chargement des fichiers de session…</div> : <div className="source-grid">
                 <label className="source-field"><span><Film size={14} /> VIDÉO MP4</span><select value={selected.video_path ?? ''} onChange={e => saveSources(e.target.value || null, selected.osv_paths, selected.csv_path)}><option value="">Sélectionner une vidéo</option>{candidates.videos.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
                 <label className="source-field"><span><Activity size={14} /> CSV MYCHRON</span><select value={selected.csv_path ?? ''} onChange={e => saveSources(selected.video_path, selected.osv_paths, e.target.value || null)}><option value="">Sélectionner un export CSV</option>{candidates.csvs.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <label className="source-field"><span><Zap size={14} /> FICHIER(S) OSV</span><select value={selected.osv_paths[0] ?? ''} onChange={e => saveSources(selected.video_path, e.target.value ? [e.target.value] : [], selected.csv_path)}><option value="">Sélectionner un fichier OSV</option>{candidates.osvs.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <div className="sync-hint"><Link2 size={14} /><span>L’horodatage OSV cale automatiquement le CSV MyChron sur la vidéo.</span></div>
+                <div className="sync-hint"><Link2 size={14} /><span>Le fichier OSV du dossier est associé automatiquement pour synchroniser le CSV MyChron.</span></div>
               </div>}
             </div>
 
