@@ -5,11 +5,11 @@ import {
   Link2, LoaderCircle, LogOut, Play, RefreshCw, Search, Settings2, Upload,
   Youtube, Zap,
 } from 'lucide-react';
-import { api, type Candidates, type KartingSession } from './api';
+import { api, type AppVersion, type Candidates, type KartingSession } from './api';
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 
-function Login({ onLogin }: { onLogin: () => void }) {
+function Login({ onLogin, appVersion }: { onLogin: () => void; appVersion: AppVersion | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,7 +26,27 @@ function Login({ onLogin }: { onLogin: () => void }) {
       <label>Mot de passe<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
       {error && <div className="form-error">{error}</div>}<button className="primary wide" disabled={loading}>{loading ? 'Connexion…' : 'Ouvrir mon espace'} <ArrowRightIcon /></button>
     </form><div className="login-foot"><span className="live-dot" /> Session locale sécurisée</div>
-  </div></main>;
+  </div>{appVersion && <VersionBadge appVersion={appVersion} />}</main>;
+}
+
+function VersionBadge({ appVersion }: { appVersion: AppVersion }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="version-badge" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      Version {appVersion.version}
+    </button>
+    {open && <div className="modal-backdrop" onClick={() => setOpen(false)}>
+      <section className="version-modal" role="dialog" aria-modal="true" aria-labelledby="version-title" onClick={event => event.stopPropagation()}>
+        <button className="modal-close icon-button" onClick={() => setOpen(false)} aria-label="Fermer">×</button>
+        <div className="eyebrow">INFORMATIONS DE VERSION</div>
+        <h2 id="version-title">Version {appVersion.version}</h2>
+        <p>Déployée le {appVersion.build_date} · build {appVersion.build_number}</p>
+        {appVersion.release_notes_url
+          ? <a href={appVersion.release_notes_url} target="_blank" rel="noreferrer">Voir le commit ↗</a>
+          : <p>Aucun récapitulatif n’est disponible pour cette version.</p>}
+      </section>
+    </div>}
+  </>;
 }
 
 function FlagIcon() { return <span className="checkered" aria-hidden="true">▧</span>; }
@@ -49,6 +69,7 @@ function App() {
   const [youtubeDescription, setYoutubeDescription] = useState('');
   const [youtubePrivacy, setYoutubePrivacy] = useState('private');
   const [loading, setLoading] = useState(true);
+  const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
 
   const load = useCallback(async () => {
@@ -60,6 +81,10 @@ function App() {
       if ((e as Error).message.includes('Connexion') || (e as Error).message.includes('Session expirée')) setUser(null);
       else setToast((e as Error).message);
     } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    api.version().then(setAppVersion).catch(() => setAppVersion(null));
   }, []);
 
   useEffect(() => {
@@ -130,7 +155,7 @@ function App() {
     catch (e) { setToast((e as Error).message); }
   }
 
-  if (!user) return <Login onLogin={() => { setLoading(true); api.me().then(r => { setUser(r.email); load(); }).catch(() => setLoading(false)); }} />;
+  if (!user) return <Login appVersion={appVersion} onLogin={() => { setLoading(true); api.me().then(r => { setUser(r.email); load(); }).catch(() => setLoading(false)); }} />;
   if (loading) return <div className="boot"><LoaderCircle className="spin" /> Chargement de l’espace karting</div>;
 
   return <div className="app-shell">
@@ -206,6 +231,7 @@ function App() {
       </div>
     </main>
     {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><Youtube size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>Préparer l’envoi</h2><p className="modal-sub">La vidéo incrustée sera envoyée sur la chaîne autorisée.</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> Mettre en file d’envoi</button></div></div></div>}
+    {appVersion && <VersionBadge appVersion={appVersion} />}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast}<span>×</span></button>}
   </div>;
 }

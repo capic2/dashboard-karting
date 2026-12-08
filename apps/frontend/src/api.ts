@@ -25,6 +25,13 @@ export interface Candidates {
   csvs: { path: string; name: string }[];
 }
 
+export interface AppVersion {
+  version: string;
+  build_date: string;
+  build_number: number;
+  release_notes_url?: string | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -51,6 +58,7 @@ async function uploadCsv(file: File): Promise<KartingSession> {
 }
 
 export const api = {
+  version: () => request<AppVersion>('/api/version'),
   me: () => request<{ email: string }>('/api/auth/me'),
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
