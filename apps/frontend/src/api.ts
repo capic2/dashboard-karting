@@ -66,7 +66,6 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
   deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
-  scan: () => request<{ videos_scanned: number }>('/api/scan', { method: 'POST' }),
   importCsv: uploadCsv,
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),
   sources: (id: string, data: { video_path: string | null; osv_paths: string[]; csv_path: string | null }) =>

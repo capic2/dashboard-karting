@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from .config import settings
 from .models import KartingSession
@@ -44,21 +43,6 @@ def list_files(folder: Path) -> tuple[list[Path], list[Path], list[Path]]:
         elif suffix == CSV_SUFFIX:
             csvs.append(entry)
     return sorted(videos), sorted(osvs), sorted(csvs)
-
-
-def scan_media() -> dict[str, int]:
-    root = settings.media_root.resolve()
-    if not root.is_dir():
-        raise FileNotFoundError(f"Dossier média inaccessible: {root}")
-    scanned = 0
-    for folder, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        current = Path(folder)
-        for filename in files:
-            path = current / filename
-            if not filename.startswith(".") and not path.is_symlink() and path.suffix.lower() in VIDEO_SUFFIXES:
-                scanned += 1
-    return {"videos_scanned": scanned}
 
 
 def serialize_session(session: KartingSession) -> dict:

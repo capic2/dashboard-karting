@@ -86,7 +86,6 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
-  const [scanBusy, setScanBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
@@ -137,12 +136,6 @@ function App() {
   }, [load]);
 
   const filtered = useMemo(() => sessions.filter(item => item.title.toLowerCase().includes(search.toLowerCase())), [sessions, search]);
-
-  async function scan() {
-    setScanBusy(true);
-    try { const result = await api.scan(); await load(); if (selected) setCandidates(await api.candidates(selected.id)); setToast(`${result.videos_scanned} vidéo(s) trouvée(s) sur le NAS · importe un CSV pour créer un run`); }
-    catch (e) { setToast((e as Error).message); } finally { setScanBusy(false); }
-  }
 
   async function importCsv(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -215,7 +208,7 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       <div className="content-wrap">
-        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><button className="secondary" onClick={scan} disabled={scanBusy}>{scanBusy ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={14} />} Actualiser les médias NAS</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
+        <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
           <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
           <div className="stat-card"><span className="stat-icon amber"><Zap size={16} /></span><div><small>RENDU EN COURS</small><strong>{sessions.filter(s => ['queued', 'processing'].includes(s.render_status)).length.toString().padStart(2, '0')}</strong></div><span className="stat-foot">file vidéo</span></div>
@@ -224,7 +217,7 @@ function App() {
 
         <section className="session-layout">
           <div className="session-list-panel panel">
-            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div><button className="icon-button" onClick={scan} title="Actualiser les médias NAS"><RefreshCw size={15} /></button></div>
+            <div className="panel-heading"><div><div className="eyebrow">BIBLIOTHÈQUE</div><h2>Runs récents <span className="muted-count">{sessions.length}</span></h2></div></div>
             <div className="search-box"><Search size={16} /><input placeholder="Rechercher une session…" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <div className="session-list">
               {filtered.map((item, index) => <div key={item.id} className={`session-row ${selected?.id === item.id ? 'selected' : ''}`}>
