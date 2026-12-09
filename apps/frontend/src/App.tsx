@@ -211,6 +211,7 @@ function App() {
   const [overlayLayout, setOverlayLayout] = useState<OverlayWidget[]>(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })));
   const [telemetryPoints, setTelemetryPoints] = useState<import('./api').TelemetryPoint[]>([]);
   const [telemetryError, setTelemetryError] = useState('');
+  const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [previewValues, setPreviewValues] = useState<Record<string, number | string>>({});
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
@@ -295,18 +296,19 @@ function App() {
   }, [selectedId]);
 
   useEffect(() => {
-    if (!selected || !selected.csv_path) { setTelemetryPoints([]); setTelemetryError(''); return; }
+    if (!selected || !selected.csv_path) { setTelemetryPoints([]); setTelemetryError(''); setTelemetryLoading(false); return; }
     setTelemetryPoints([]);
     setTelemetryError('');
+    setTelemetryLoading(true);
     let active = true;
     api.telemetry(selected.id).then(result => { if (active) setTelemetryPoints(result.points); }).catch(error => {
       if (active) {
         setTelemetryPoints([]);
         setTelemetryError((error as Error).message);
       }
-    });
+    }).finally(() => { if (active) setTelemetryLoading(false); });
     return () => { active = false; };
-  }, [selected?.id, selected?.csv_path, selected?.osv_paths.length]);
+  }, [selected?.id, selected?.csv_path]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -466,7 +468,7 @@ function App() {
               <SessionSummary session={selected} telemetryPoints={telemetryPoints} connected={connected} />
             </div> : <div id="session-panel-video" role="tabpanel" aria-labelledby="session-tab-video" className="grid min-w-0 gap-3">
             <Suspense fallback={<div className="grid min-h-48 place-items-center rounded-xl border border-[#2a2e29] bg-[#141612] text-[10px] text-[#9da297]">Chargement du rendu Cesium…</div>}>
-              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} error={telemetryError} />
+              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} error={telemetryError} loading={telemetryLoading} />
             </Suspense>
             <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
