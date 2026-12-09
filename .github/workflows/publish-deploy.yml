@@ -5,6 +5,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -26,7 +27,15 @@ jobs:
       - name: Compute deployment version
         id: version
         run: |
-          version="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
+          build_date="$(date -u +%Y-%m-%d)"
+          build_number="$(gh api --paginate \
+            --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | .id" \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/publish-deploy.yml/runs" \
+            -f "created=${build_date}..${build_date}" \
+            -f status=success \
+            -F per_page=100 | sort -u | wc -l | tr -d '[:space:]')"
+          build_number="$((build_number + 1))"
+          version="${build_date//-/.}.${build_number}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release_notes_url=https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
