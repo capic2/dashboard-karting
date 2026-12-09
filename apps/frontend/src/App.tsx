@@ -210,6 +210,7 @@ function App() {
   const [layoutId, setLayoutId] = useState('layout_karting_1080.xml');
   const [overlayLayout, setOverlayLayout] = useState<OverlayWidget[]>(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })));
   const [telemetryPoints, setTelemetryPoints] = useState<import('./api').TelemetryPoint[]>([]);
+  const [telemetryError, setTelemetryError] = useState('');
   const [previewValues, setPreviewValues] = useState<Record<string, number | string>>({});
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
@@ -294,10 +295,16 @@ function App() {
   }, [selectedId]);
 
   useEffect(() => {
-    if (!selected || !selected.csv_path || !selected.osv_paths.length) { setTelemetryPoints([]); return; }
+    if (!selected || !selected.csv_path) { setTelemetryPoints([]); setTelemetryError(''); return; }
     setTelemetryPoints([]);
+    setTelemetryError('');
     let active = true;
-    api.telemetry(selected.id).then(result => { if (active) setTelemetryPoints(result.points); }).catch(() => { if (active) setTelemetryPoints([]); });
+    api.telemetry(selected.id).then(result => { if (active) setTelemetryPoints(result.points); }).catch(error => {
+      if (active) {
+        setTelemetryPoints([]);
+        setTelemetryError((error as Error).message);
+      }
+    });
     return () => { active = false; };
   }, [selected?.id, selected?.csv_path, selected?.osv_paths.length]);
 
@@ -458,6 +465,9 @@ function App() {
               <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
               <SessionSummary session={selected} telemetryPoints={telemetryPoints} connected={connected} />
             </div> : <div id="session-panel-video" role="tabpanel" aria-labelledby="session-tab-video" className="grid min-w-0 gap-3">
+            <Suspense fallback={<div className="grid min-h-48 place-items-center rounded-xl border border-[#2a2e29] bg-[#141612] text-[10px] text-[#9da297]">Chargement du rendu Cesium…</div>}>
+              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} error={telemetryError} />
+            </Suspense>
             <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
@@ -518,10 +528,6 @@ function App() {
                 <div className="sync-hint"><Link2 size={14} /><span>Le fichier OSV du dossier est associé automatiquement pour synchroniser le CSV MyChron.</span></div>
               </div>}
             </div>
-
-            <Suspense fallback={<div className="grid min-h-48 place-items-center rounded-xl border border-[#2a2e29] bg-[#141612] text-[10px] text-[#9da297]">Chargement du rendu Cesium…</div>}>
-              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} />
-            </Suspense>
 
             <div className="action-grid">
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
