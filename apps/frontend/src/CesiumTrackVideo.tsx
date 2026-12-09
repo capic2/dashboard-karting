@@ -6,16 +6,13 @@ import {
   Color,
   ConstantPositionProperty,
   Entity,
-  ImageryLayer,
   Ion,
   Matrix4,
   Math as CesiumMath,
   PolylineGlowMaterialProperty,
   Terrain,
-  UrlTemplateImageryProvider,
   Viewer,
 } from 'cesium';
-import 'cesium/Build/Cesium/Widgets/widgets.css';
 import type { TelemetryPoint } from './api';
 
 type GpsPoint = TelemetryPoint & { latitude: number; longitude: number };
@@ -53,10 +50,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
       viewer = new Viewer(host.current, {
         animation: false,
         baseLayerPicker: false,
-        baseLayer: new ImageryLayer(new UrlTemplateImageryProvider({
-          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          credit: 'Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-        })),
         fullscreenButton: false,
         geocoder: false,
         homeButton: false,
@@ -229,6 +222,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         {message && <span className="basis-full text-[10px] text-[#e79b8f]" role="status">{message}</span>}
       </div>
     </> : <div className="grid min-h-48 place-items-center px-6 py-10 text-center text-[11px] text-[#9da297]">{loading ? 'Lecture des points GPS MyChron…' : error || (gps.length ? 'Le CSV MyChron ne contient pas assez de coordonnées GPS valides.' : 'Associe un CSV MyChron contenant des coordonnées GPS pour afficher le circuit.')}</div>}
-    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie © Esri, Maxar, Earthstar Geographics · terrain Cesium Ion</p>
+    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie et terrain © Cesium Ion</p>
   </section>;
 }
