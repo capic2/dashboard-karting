@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
-  Trash2, SquarePlay, Zap,
+  Trash2, SquarePlay, Zap, X,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession, type OverlayWidget } from './api';
 import { DEFAULT_OVERLAY_LAYOUT, OVERLAY_METRICS, YoutubeOverlayPreview } from './YoutubeOverlayPreview';
@@ -152,6 +152,15 @@ function App() {
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
   const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
+
+  useEffect(() => {
+    if (!layoutEditorOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLayoutEditorOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [layoutEditorOpen]);
 
   const load = useCallback(async () => {
     try {
@@ -368,8 +377,8 @@ function App() {
 
           {selected ? <div className="detail-column">
             <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
-            <div className="video-panel panel">
-              <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">SESSION VIDÉO</span></div><button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
+            <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
+              <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
               {youtubeSourceUrl.trim() || selected.video_url
                 ? <YoutubeOverlayPreview key={selected.id} url={youtubeSourceUrl.trim() || undefined} videoSrc={youtubeSourceUrl.trim() ? undefined : selected.video_url ?? undefined} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
@@ -388,7 +397,7 @@ function App() {
               </div></div>
               <div className="overlay-layout-editor">
                 <div className="overlay-layout-heading"><div><b>LAYOUT DE TÉLÉMÉTRIE</b><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
-                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Terminer la configuration' : 'Configurer le layout'}</button>
+                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer le layout'}</button>
                 </div>
                 {layoutEditorOpen && <>
                 <div className="overlay-layout-heading">
