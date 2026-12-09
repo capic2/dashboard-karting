@@ -32,8 +32,14 @@ export interface OverlayWidget {
   x: number;
   y: number;
   size: number;
+  width?: number;
+  height?: number;
   color: string;
   visible: boolean;
+  show_label?: boolean;
+  show_unit?: boolean;
+  background?: boolean;
+  variant?: 'value' | 'gauge';
 }
 
 export interface Candidates {

@@ -89,6 +89,20 @@ function formatDuration(seconds: number | null) {
   return `Durée ${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
+function displayTelemetryValue(values: Record<string, number | string>, metricId: string) {
+  const metric = OVERLAY_METRICS.find(item => item.id === metricId);
+  if (!metric) return '—';
+  const normalize = (name: string) => name.toLowerCase().replaceAll('_', ' ').replaceAll('-', ' ').replace(/\s+/g, ' ').trim();
+  const keys = new Set(metric.keys.map(normalize));
+  const key = Object.keys(values).find(name => keys.has(normalize(name)) && values[name] !== '');
+  if (!key) return '—';
+  const raw = values[key];
+  const speedAlreadyInKmh = metricId === 'speed' && ['speed kmh', 'speed kph'].includes(normalize(key));
+  const factor = metricId === 'speed' && !speedAlreadyInKmh ? 3.6 : 1;
+  const formatted = typeof raw === 'number' ? (raw * factor).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : String(raw);
+  return metric.unit ? `${formatted} ${metric.unit}` : formatted;
+}
+
 function RunDetails({ session, onSaved, onError }: { session: KartingSession; onSaved: (updated: KartingSession) => void; onError: (message: string) => void }) {
   const [runAt, setRunAt] = useState(localDateTime(session.run_at));
   const [track, setTrack] = useState(session.track ?? '');
@@ -125,6 +139,9 @@ function App() {
   const [layoutId, setLayoutId] = useState('layout_karting_1080.xml');
   const [overlayLayout, setOverlayLayout] = useState<OverlayWidget[]>(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })));
   const [telemetryPoints, setTelemetryPoints] = useState<import('./api').TelemetryPoint[]>([]);
+  const [previewValues, setPreviewValues] = useState<Record<string, number | string>>({});
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
+  const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [savingOverlay, setSavingOverlay] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [youtubeTitle, setYoutubeTitle] = useState('');
@@ -134,6 +151,7 @@ function App() {
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
+  const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
 
   const load = useCallback(async () => {
     try {
@@ -352,37 +370,54 @@ function App() {
             <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
             <div className="video-panel panel">
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">SESSION VIDÉO</span></div><button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
-              {youtubeSourceUrl.trim()
-                ? <YoutubeOverlayPreview key={selected.id} url={youtubeSourceUrl.trim()} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable onLayoutChange={setOverlayLayout} />
-                : selected.video_url ? <video key={selected.id + selected.video_path} className="video-player" controls preload="metadata" src={selected.video_url} /> : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Colle une URL YouTube ou choisis un fichier vidéo dans les sources.</span></div>}
+              <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
+              {youtubeSourceUrl.trim() || selected.video_url
+                ? <YoutubeOverlayPreview key={selected.id} url={youtubeSourceUrl.trim() || undefined} videoSrc={youtubeSourceUrl.trim() ? undefined : selected.video_url ?? undefined} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Colle une URL YouTube ou choisis un fichier vidéo dans les sources.</span></div>}
               <div className="video-meta"><span><Film size={13} /> {youtubeSourceUrl.trim() ? 'Source YouTube · aperçu synchronisé MyChron' : selected.video_path?.split('/').pop() ?? 'Vidéo manquante'}</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
+              </div><div className="overlay-workspace-controls">
+              {(youtubeSourceUrl.trim() || selected.video_url) && <div className="overlay-live-readouts" aria-label="Télémétrie synchronisée">
+                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
+              </div>}
               <div className="overlay-config">
                 <label><span>URL DE LA VIDÉO YOUTUBE</span><input value={youtubeSourceUrl} onChange={event => setYoutubeSourceUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" /></label>
                 <label><span>DÉCALAGE DE SYNCHRO (S)</span><input type="number" step="0.1" value={overlayOffset} onChange={event => setOverlayOffset(event.target.value)} /></label>
                 <button className="secondary small" onClick={saveVideoOverlay} disabled={savingOverlay}>{savingOverlay ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
                 <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
               </div>
+              </div></div>
               <div className="overlay-layout-editor">
-                <div className="overlay-layout-heading"><div><b>LAYOUT DE TÉLÉMÉTRIE</b><span>Déplace les widgets sur l’aperçu ou règle leurs positions et leur taille.</span></div>
+                <div className="overlay-layout-heading"><div><b>LAYOUT DE TÉLÉMÉTRIE</b><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
+                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Terminer la configuration' : 'Configurer le layout'}</button>
+                </div>
+                {layoutEditorOpen && <>
+                <div className="overlay-layout-heading">
                   <select aria-label="Ajouter une mesure" value="" onChange={event => {
                     const metric = event.target.value;
                     if (!metric) return;
                     const definition = OVERLAY_METRICS.find(item => item.id === metric);
                     if (!definition || overlayLayout.some(widget => widget.metric === metric)) return;
-                    setOverlayLayout(current => [...current, { id: `${metric}-${Date.now()}`, metric, x: 120, y: 120 + current.length * 80, size: 36, color: '#ffffff', visible: true }]);
+                    setOverlayLayout(current => [...current, { id: `${metric}-${Date.now()}`, metric, x: 120, y: 120 + current.length * 80, width: 280, height: 110, size: 40, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' }]);
                     event.target.value = '';
                   }}><option value="">Ajouter une mesure…</option>{OVERLAY_METRICS.filter(metric => !overlayLayout.some(widget => widget.metric === metric.id)).map(metric => <option key={metric.id} value={metric.id}>{metric.label}</option>)}</select>
                 </div>
-                <div className="overlay-widget-list">{overlayLayout.map(widget => <div className="overlay-widget-row" key={widget.id}>
+                <div className="overlay-widget-list">{overlayLayout.map(widget => <div className={`overlay-widget-row ${selectedWidgetId === widget.id ? 'active' : ''}`} key={widget.id} onClick={() => setSelectedWidgetId(widget.id)}>
                   <label><span>MESURE</span><select value={widget.metric} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, metric: event.target.value } : item))}>{OVERLAY_METRICS.map(metric => <option key={metric.id} value={metric.id}>{metric.label}</option>)}</select></label>
                   <label><span>X</span><input type="number" min="0" max="1920" value={widget.x} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, x: Number(event.target.value) } : item))} /></label>
                   <label><span>Y</span><input type="number" min="0" max="1080" value={widget.y} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, y: Number(event.target.value) } : item))} /></label>
-                  <label><span>TAILLE</span><input type="number" min="8" max="128" value={widget.size} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, size: Number(event.target.value) } : item))} /></label>
+                  <label><span>LARGEUR</span><input type="number" min="80" max="900" value={widget.width ?? 280} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, width: Number(event.target.value) } : item))} /></label>
+                  <label><span>HAUTEUR</span><input type="number" min="40" max="360" value={widget.height ?? 110} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, height: Number(event.target.value) } : item))} /></label>
+                  <label><span>TAILLE TEXTE</span><input type="number" min="8" max="128" value={widget.size} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, size: Number(event.target.value) } : item))} /></label>
                   <label><span>COULEUR</span><input type="color" value={widget.color} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, color: event.target.value } : item))} /></label>
+                  <label><span>STYLE</span><select value={widget.variant ?? 'value'} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, variant: event.target.value as 'value' } : item))}><option value="value">Valeur</option></select></label>
                   <label className="overlay-widget-visible"><input type="checkbox" checked={widget.visible} disabled={widget.visible && overlayLayout.filter(item => item.visible).length <= 1} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, visible: event.target.checked } : item))} /><span>Visible</span></label>
+                  <label className="overlay-widget-visible"><input type="checkbox" checked={widget.show_label !== false} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, show_label: event.target.checked } : item))} /><span>Libellé</span></label>
+                  <label className="overlay-widget-visible"><input type="checkbox" checked={widget.show_unit !== false} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, show_unit: event.target.checked } : item))} /><span>Unité</span></label>
+                  <label className="overlay-widget-visible"><input type="checkbox" checked={widget.background !== false} onChange={event => setOverlayLayout(current => current.map(item => item.id === widget.id ? { ...item, background: event.target.checked } : item))} /><span>Fond</span></label>
                   <button className="text-button danger" disabled={overlayLayout.length <= 1} onClick={() => setOverlayLayout(current => current.filter(item => item.id !== widget.id))}>Supprimer</button>
                 </div>)}</div>
                 <button className="text-button" onClick={() => setOverlayLayout(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })))}>Réinitialiser le layout</button>
+                </>}
               </div>
             </div>
 
