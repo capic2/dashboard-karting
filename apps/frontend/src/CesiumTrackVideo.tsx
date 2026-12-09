@@ -68,18 +68,19 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
     if (!host.current || !gps.length) return;
     const ignImagery = new WebMapTileServiceImageryProvider({
       url: 'https://data.geopf.fr/wmts',
-      layer: 'ORTHOIMAGERY.ORTHOPHOTOS',
+      layer: 'HR.ORTHOIMAGERY.ORTHOPHOTOS',
       style: 'normal',
       format: 'image/jpeg',
       tileMatrixSetID: 'PM',
       tilingScheme: new WebMercatorTilingScheme(),
-      credit: '© IGN – Géoplateforme',
+      maximumLevel: 19,
+      credit: '© IGN – Géoplateforme · BD ORTHO 20 cm',
       enablePickFeatures: false,
     });
     const imagery = ImageryLayer.fromProviderAsync(Promise.resolve(ignImagery));
 
     imagery.errorEvent.addEventListener(error => {
-      setViewerError(`Échec du chargement des orthophotos IGN : ${error.message}`);
+      setViewerError(`Échec du chargement de la BD ORTHO IGN : ${error.message}`);
     });
 
     let viewer: Viewer;
