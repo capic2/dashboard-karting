@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession, type OverlayWidget } from './api';
 import { DEFAULT_OVERLAY_LAYOUT, OVERLAY_METRICS, YoutubeOverlayPreview } from './YoutubeOverlayPreview';
+const CesiumTrackVideo = lazy(() => import('./CesiumTrackVideo').then(module => ({ default: module.CesiumTrackVideo })));
 
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
@@ -294,6 +295,7 @@ function App() {
 
   useEffect(() => {
     if (!selected || !selected.csv_path || !selected.osv_paths.length) { setTelemetryPoints([]); return; }
+    setTelemetryPoints([]);
     let active = true;
     api.telemetry(selected.id).then(result => { if (active) setTelemetryPoints(result.points); }).catch(() => { if (active) setTelemetryPoints([]); });
     return () => { active = false; };
@@ -516,6 +518,10 @@ function App() {
                 <div className="sync-hint"><Link2 size={14} /><span>Le fichier OSV du dossier est associé automatiquement pour synchroniser le CSV MyChron.</span></div>
               </div>}
             </div>
+
+            <Suspense fallback={<div className="grid min-h-48 place-items-center rounded-xl border border-[#2a2e29] bg-[#141612] text-[10px] text-[#9da297]">Chargement du rendu Cesium…</div>}>
+              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} />
+            </Suspense>
 
             <div className="action-grid">
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
