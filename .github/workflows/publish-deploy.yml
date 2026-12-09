@@ -26,18 +26,10 @@ jobs:
 
       - name: Compute deployment version
         id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%d)"
-          build_number="$(gh api --paginate \
-            --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | .id" \
-            "repos/${GITHUB_REPOSITORY}/actions/workflows/publish-deploy.yml/runs" \
-            -f "created=${build_date}..${build_date}" \
-            -f status=success \
-            -F per_page=100 | sort -u | wc -l | tr -d '[:space:]')"
-          build_number="$((build_number + 1))"
+          build_number="$GITHUB_RUN_NUMBER"
           version="${build_date//-/.}.${build_number}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release_notes_url=https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
@@ -58,6 +50,8 @@ jobs:
             KARTING_DEPLOY_VERSION=${{ steps.version.outputs.version }}
             KARTING_FRONTEND_CACHE_KEY=${{ github.run_id }}-${{ github.run_attempt }}
             KARTING_RELEASE_NOTES_URL=${{ steps.version.outputs.release_notes_url }}
+          secrets: |
+            VITE_CESIUM_ION_TOKEN=${{ secrets.VITE_CESIUM_ION_TOKEN }}
           tags: |
             ghcr.io/${{ github.repository }}:main
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
