@@ -283,10 +283,15 @@ def overlay_layouts(_user: str = AuthUser):
 def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
     session = get_session(db, session_id)
     csv_file = resolve_media_path(session.csv_path)
+    if not csv_file:
+        raise HTTPException(status_code=409, detail="Associez un CSV MyChron")
     osv_paths = json.loads(session.osv_paths or "[]")
-    osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
-    if not csv_file or not osv_file:
-        raise HTTPException(status_code=409, detail="Associez le CSV MyChron et un fichier OSV")
+    try:
+        osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
+    except ValueError:
+        # GPS coordinates are already present in the MyChron CSV; OSV only
+        # supplies a more accurate start time when it is available.
+        osv_file = None
     converter_path = settings.overlay_root / "mychron_to_gpx.py"
     if not converter_path.is_file():
         raise HTTPException(status_code=503, detail="Convertisseur MyChron indisponible")
@@ -298,7 +303,11 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
     with tempfile.TemporaryDirectory(prefix="karting-preview-") as temp_dir:
         gpx_path = Path(temp_dir) / "preview.gpx"
         try:
-            _, count = module.mychron_to_gpx(str(csv_file), str(gpx_path), osv_file=str(osv_file))
+            _, count = module.mychron_to_gpx(
+                str(csv_file),
+                str(gpx_path),
+                osv_file=str(osv_file) if osv_file else None,
+            )
         except Exception as exc:
             raise HTTPException(status_code=422, detail=f"Lecture télémétrie impossible: {exc}") from exc
         if not count or not gpx_path.is_file():
