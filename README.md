@@ -5,9 +5,9 @@ Dashboard privé de sessions karting, rendu d’incrustations GoPro et publicati
 ## Flux vidéo
 
 1. Importer l’export CSV MyChron depuis l’interface pour créer le run.
-2. Associer le ou les fichiers `.OSV` GoPro, puis coller l’URL YouTube de la vidéo source. Les vidéos privées ou non répertoriées nécessitent un export de cookies YouTube au format Netscape; les cookies sont chiffrés dans SQLite avec la clé `KARTING_JWT_SECRET`.
-3. Lire la vidéo dans l’aperçu : l’overlay interpole les données MyChron selon la position du lecteur YouTube. Déplacer les widgets, choisir les mesures, leur taille et leur couleur, puis régler le décalage avant d’enregistrer le layout par run.
-4. « Exporter et publier sur YouTube » télécharge la source, synchronise le CSV sur l’horodatage OSV, produit le GPX, génère la vidéo avec le layout configuré puis envoie le MP4 final sur la chaîne YouTube autorisée. Le layout aperçu et le layout rendu utilisent les mêmes mesures et positions.
+2. Associer le ou les fichiers `.OSV` GoPro, puis choisir un fichier vidéo local ou coller l’URL YouTube de la vidéo source. Les vidéos privées ou non répertoriées nécessitent un export de cookies YouTube au format Netscape; les cookies sont chiffrés dans SQLite avec la clé `KARTING_JWT_SECRET`.
+3. Lire la vidéo dans l’aperçu : l’overlay interpole les données MyChron sur la position du lecteur et affiche les mesures synchronisées. Ouvrir « Configurer le layout » pour déplacer et redimensionner les widgets sur l’image, ajouter ou retirer des mesures, régler leur style et visibilité, puis enregistrer le layout propre au run.
+4. « Exporter et publier sur YouTube » compose la vidéo source avec les mesures et positions configurées, puis envoie le MP4 final sur la chaîne YouTube autorisée. Le layout de l’aperçu et celui du rendu sont générés depuis la même configuration enregistrée.
 
 Les sources du NAS sont montées en lecture seule. Les CSV importés sont conservés dans le volume de données de l’application (`/data/imports`); la base SQLite karting et les rendus ont leurs propres dossiers. Le Redis et les réseaux Docker du dashboard parapente sont réutilisés, avec des files de travaux `karting_*` séparées.
 
@@ -42,6 +42,6 @@ corepack pnpm nx youtube-worker backend
 
 - L’outil d’incrustation karting est épinglé à la révision `b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268` du dépôt `capic2/gopro-dashboard-overlay`.
 - Le CSV MyChron et un OSV sont requis pour générer un rendu. Quand plusieurs OSV sont associés, le premier sert d’ancre d’horodatage pour le convertisseur MyChron.
-- Les rendus sont encodés en MP4 1080p avec le layout `layout_karting_1080.xml`.
-- Les layouts karting sont dans `apps/backend/app/layouts/`; la sélection et le décalage MyChron sont enregistrés pour chaque session.
+- Les rendus sont encodés en MP4 1080p avec le layout de télémétrie configuré dans l’espace vidéo.
+- La configuration du layout et le décalage MyChron sont enregistrés pour chaque session.
 - Le premier envoi YouTube doit autoriser l’application pour le compte/chaîne voulu; le jeton OAuth est chiffré dans SQLite avec la clé dérivée de `KARTING_JWT_SECRET`.

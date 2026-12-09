@@ -7,20 +7,20 @@ type YoutubeApi = { Player: new (element: HTMLElement, options: Record<string, u
 let apiPromise: Promise<YoutubeApi> | null = null;
 
 export const DEFAULT_OVERLAY_LAYOUT: OverlayWidget[] = [
-  { id: 'speed', metric: 'speed', x: 90, y: 845, size: 60, color: '#ffffff', visible: true },
-  { id: 'rpm', metric: 'rpm', x: 350, y: 865, size: 42, color: '#d8ff69', visible: true },
-  { id: 'gear', metric: 'gear', x: 520, y: 865, size: 42, color: '#ffffff', visible: true },
-  { id: 'lap', metric: 'lap', x: 1510, y: 80, size: 36, color: '#ffffff', visible: true },
-  { id: 'lap-time', metric: 'lap_time', x: 1510, y: 130, size: 34, color: '#d8ff69', visible: true },
+  { id: 'speed', metric: 'speed', x: 42, y: 860, width: 310, height: 150, size: 70, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
+  { id: 'rpm', metric: 'rpm', x: 370, y: 870, width: 300, height: 130, size: 52, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
+  { id: 'gear', metric: 'gear', x: 700, y: 890, width: 150, height: 110, size: 56, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
+  { id: 'lap', metric: 'lap', x: 1510, y: 60, width: 220, height: 100, size: 42, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
+  { id: 'lap_time', metric: 'lap_time', x: 1510, y: 175, width: 300, height: 105, size: 40, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
 ];
 
 export const OVERLAY_METRICS = [
-  { id: 'speed', label: 'Vitesse', keys: ['speed', 'gps speed'], factor: 3.6, unit: 'km/h' },
-  { id: 'rpm', label: 'Régime moteur', keys: ['cad', 'cadence', 'rpm', 'engine rpm', 'engine speed'], factor: 1, unit: 'tr/min' },
+  { id: 'speed', label: 'Vitesse', keys: ['speed', 'gps speed', 'speed_kmh', 'speed_kph', 'speed kmh', 'speed kph'], factor: 3.6, unit: 'km/h', max: 240 },
+  { id: 'rpm', label: 'Régime moteur', keys: ['cad', 'cadence', 'rpm', 'engine rpm', 'engine speed'], factor: 1, unit: 'tr/min', max: 16000 },
   { id: 'gear', label: 'Rapport', keys: ['calculated gear', 'gear'], factor: 1, unit: '' },
   { id: 'lap', label: 'Tour', keys: ['lap', 'lap number', 'lap_num'], factor: 1, unit: '' },
   { id: 'lap_time', label: 'Temps au tour', keys: ['laptime str', 'lap time', 'laptime'], factor: 1, unit: '' },
-  { id: 'engine_temp', label: 'Température moteur', keys: ['atemp', 'temp', 'engine temp', 'temperature'], factor: 1, unit: '°C' },
+  { id: 'engine_temp', label: 'Température moteur', keys: ['atemp', 'temp', 'engine temp', 'temperature'], factor: 1, unit: '°C', max: 150 },
   { id: 'exhaust_temp', label: 'Température échappement', keys: ['exhaust temp', 'exhaust temperature'], factor: 1, unit: '°C' },
   { id: 'heart_rate', label: 'Fréquence cardiaque', keys: ['hr', 'heart rate'], factor: 1, unit: 'bpm' },
 ] as const;
@@ -83,32 +83,38 @@ function interpolateValues(points: TelemetryPoint[], videoSeconds: number, offse
   return values;
 }
 
-function metricValue(values: Record<string, number | string>, metricId: string): string {
+function metricValue(values: Record<string, number | string>, metricId: string, showUnit = true): string {
   const metric = OVERLAY_METRICS.find(item => item.id === metricId);
   if (!metric) return '—';
-  const metricKeys = new Set<string>(metric.keys);
-  const key = Object.keys(values).find(name => metricKeys.has(name.toLowerCase().replaceAll('_', ' ')) && values[name] !== '');
+  const normalize = (name: string) => name.toLowerCase().replaceAll('_', ' ').replaceAll('-', ' ').replace(/\s+/g, ' ').trim();
+  const metricKeys = new Set<string>(metric.keys.map(normalize));
+  const key = Object.keys(values).find(name => metricKeys.has(normalize(name)) && values[name] !== '');
   if (!key) return '—';
   const raw = values[key];
-  const value = typeof raw === 'number' ? (raw * metric.factor).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : String(raw);
-  return metric.unit ? `${value} ${metric.unit}` : value;
+  const isKartingSpeed = metricId === 'speed' && ['speed_kmh', 'speed_kph', 'speed kmh', 'speed kph'].includes(normalize(key));
+  const factor = metricId === 'speed' && !isKartingSpeed ? 3.6 : 1;
+  const value = typeof raw === 'number' ? (raw * factor).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : String(raw);
+  return showUnit && metric.unit ? `${value} ${metric.unit}` : value;
 }
 
-interface DragState { id: string; pointerId: number; startX: number; startY: number; x: number; y: number; width: number; height: number }
+interface DragState { id: string; pointerId: number; mode: 'move' | 'resize'; startX: number; startY: number; x: number; y: number; width: number; height: number; canvasWidth: number; canvasHeight: number }
 
-export function YoutubeOverlayPreview({ url, points, offsetSeconds, layout, editable = false, onLayoutChange }: {
-  url: string;
+export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, onLayoutChange, onTelemetryValues }: {
+  url?: string;
+  videoSrc?: string;
   points: TelemetryPoint[];
   offsetSeconds: number;
   layout: OverlayWidget[];
   editable?: boolean;
   onLayoutChange?: (layout: OverlayWidget[]) => void;
+  onTelemetryValues?: (values: Record<string, number | string>, videoSeconds: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const localVideo = useRef<HTMLVideoElement>(null);
   const player = useRef<Player | null>(null);
   const drag = useRef<DragState | null>(null);
   const [videoSeconds, setVideoSeconds] = useState(0);
-  const id = videoId(url);
+  const id = url ? videoId(url) : null;
   useEffect(() => {
     let active = true;
     if (!host.current || !id) return;
@@ -121,28 +127,47 @@ export function YoutubeOverlayPreview({ url, points, offsetSeconds, layout, edit
   }, [id]);
 
   const values = useMemo(() => interpolateValues(points, videoSeconds, offsetSeconds), [points, videoSeconds, offsetSeconds]);
+  useEffect(() => onTelemetryValues?.(values, videoSeconds), [onTelemetryValues, values, videoSeconds]);
   const updatePosition = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
-    const x = Math.max(0, Math.min(1840, active.x + ((event.clientX - active.startX) / active.width) * 1920));
-    const y = Math.max(0, Math.min(1010, active.y + ((event.clientY - active.startY) / active.height) * 1080));
-    onLayoutChange?.(layout.map(widget => widget.id === active.id ? { ...widget, x: Math.round(x), y: Math.round(y) } : widget));
+    const dx = ((event.clientX - active.startX) / active.canvasWidth) * 1920;
+    const dy = ((event.clientY - active.startY) / active.canvasHeight) * 1080;
+    onLayoutChange?.(layout.map(widget => {
+      if (widget.id !== active.id) return widget;
+      if (active.mode === 'resize') return { ...widget, width: Math.round(Math.max(80, Math.min(900, active.width + dx))), height: Math.round(Math.max(40, Math.min(360, active.height + dy))) };
+      return { ...widget, x: Math.round(Math.max(0, Math.min(1920 - (widget.width ?? active.width), active.x + dx))), y: Math.round(Math.max(0, Math.min(1080 - (widget.height ?? active.height), active.y + dy))) };
+    }));
   };
   const stopDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (drag.current?.pointerId === event.pointerId) drag.current = null;
   };
-  if (!id) return <div className="video-empty"><b>URL YouTube invalide</b><span>Colle le lien complet d’une vidéo publique, non répertoriée ou accessible avec tes cookies.</span></div>;
+  if (!id && !videoSrc) return <div className="video-empty"><b>URL YouTube invalide</b><span>Colle le lien complet d’une vidéo publique, non répertoriée ou accessible avec tes cookies.</span></div>;
   return <div className={`youtube-overlay-preview ${editable ? 'layout-editing' : ''}`}>
-    <div ref={host} className="youtube-iframe-host" />
-    {layout.filter(widget => widget.visible).map(widget => <div key={widget.id} className="dynamic-karting-widget" style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, fontSize: `clamp(12px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color }}>
-      <span>{OVERLAY_METRICS.find(metric => metric.id === widget.metric)?.label ?? widget.metric}</span>
-      <strong>{metricValue(values, widget.metric)}</strong>
-      {editable && <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${widget.metric}`} onPointerDown={event => {
-        const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
-        if (!bounds) return;
-        drag.current = { id: widget.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: widget.x, y: widget.y, width: bounds.width, height: bounds.height };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }} onPointerMove={updatePosition} onPointerUp={stopDrag} onPointerCancel={stopDrag}>⠿</button>}
-    </div>)}
+    {id ? <div ref={host} className="youtube-iframe-host" /> : <video ref={localVideo} className="youtube-local-video" controls preload="metadata" src={videoSrc} onTimeUpdate={event => setVideoSeconds(event.currentTarget.currentTime)} onSeeked={event => setVideoSeconds(event.currentTarget.currentTime)} />}
+    {layout.filter(widget => widget.visible).map(widget => {
+      const metric = OVERLAY_METRICS.find(item => item.id === widget.metric);
+      const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
+      const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
+      const boxHeight = widget.height ?? widget.size + 42;
+      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66` }}>
+        {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
+        <strong>{rawValue}</strong>
+        {editable && <>
+          <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {
+            const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
+            if (!bounds) return;
+            drag.current = { id: widget.id, mode: 'move', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: widget.x, y: widget.y, width: boxWidth, height: boxHeight, canvasWidth: bounds.width, canvasHeight: bounds.height };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }} onPointerMove={updatePosition} onPointerUp={stopDrag} onPointerCancel={stopDrag}>⠿</button>
+          <button type="button" className="widget-resize-handle" aria-label={`Redimensionner ${metric?.label ?? widget.metric}`} onPointerDown={event => {
+            const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
+            if (!bounds) return;
+            drag.current = { id: widget.id, mode: 'resize', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: widget.x, y: widget.y, width: boxWidth, height: boxHeight, canvasWidth: bounds.width, canvasHeight: bounds.height };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }} onPointerMove={updatePosition} onPointerUp={stopDrag} onPointerCancel={stopDrag}>↘</button>
+        </>}
+      </div>;
+    })}
   </div>;
 }
