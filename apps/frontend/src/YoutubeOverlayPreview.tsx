@@ -150,8 +150,16 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
       const boxHeight = widget.height ?? widget.size + 42;
+      const gaugeMetric = OVERLAY_METRICS.find(item => item.id === widget.metric);
+      const gaugeMax = gaugeMetric && 'max' in gaugeMetric ? gaugeMetric.max : undefined;
+      const numericValue = (() => {
+        const plain = rawValue.replace(/[^\d,.-]/g, '').replace(',', '.');
+        const parsed = Number(plain);
+        return Number.isFinite(parsed) ? parsed : 0;
+      })();
       return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66` }}>
         {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
+        {widget.variant === 'gauge' && gaugeMax && <div className="karting-gauge-track" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, numericValue / gaugeMax * 100))}%`, background: widget.color }} /></div>}
         <strong>{rawValue}</strong>
         {editable && <>
           <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {

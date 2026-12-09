@@ -118,6 +118,39 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
             })
             x = 10
             y = 5
+        if item["variant"] == "gauge" and item["metric"] == "speed":
+            gauge_size = min(item["width"], item["height"])
+            ET.SubElement(parent, "component", {
+                "type": "msi",
+                "metric": "speed",
+                "textsize": str(max(10, round(item["size"] * 0.3))),
+                "needle": "1",
+                "units": "kph",
+                "size": str(gauge_size),
+                "end": "240",
+                "yellow": "200",
+                "green": "150",
+                "x": str(x),
+                "y": str(y),
+                "name": f"gauge_{item['id']}",
+            })
+            continue
+        if item["variant"] == "gauge" and item["metric"] == "rpm":
+            ET.SubElement(parent, "component", {
+                "type": "rpm_bar",
+                "x": str(x),
+                "y": str(y),
+                "width": str(item["width"]),
+                "height": str(min(item["height"], 80)),
+                "segments": "17",
+                "segment_width": "8",
+                "segment_spacing": "2",
+                "max_rpm": "16000",
+                "size": str(max(10, round(item["size"] * 0.35))),
+                "show_label": "true" if item["show_label"] else "false",
+                "name": f"gauge_{item['id']}",
+            })
+            continue
         if item["show_label"]:
             ET.SubElement(parent, "component", {
                 "type": "text",
