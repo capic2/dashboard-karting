@@ -50,8 +50,6 @@ jobs:
             KARTING_DEPLOY_VERSION=${{ steps.version.outputs.version }}
             KARTING_FRONTEND_CACHE_KEY=${{ github.run_id }}-${{ github.run_attempt }}
             KARTING_RELEASE_NOTES_URL=${{ steps.version.outputs.release_notes_url }}
-          secrets: |
-            VITE_CESIUM_ION_TOKEN=${{ secrets.VITE_CESIUM_ION_TOKEN }}
           tags: |
             ghcr.io/${{ github.repository }}:main
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}

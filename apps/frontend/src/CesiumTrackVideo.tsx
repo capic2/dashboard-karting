@@ -7,11 +7,9 @@ import {
   ConstantPositionProperty,
   Entity,
   ImageryLayer,
-  Ion,
   Matrix4,
   Math as CesiumMath,
   PolylineGlowMaterialProperty,
-  Terrain,
   UrlTemplateImageryProvider,
   Viewer,
 } from 'cesium';
@@ -41,13 +39,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
 
   useEffect(() => {
     if (!host.current || !gps.length) return;
-    const ionToken = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim();
-    if (!ionToken) {
-      setViewerError('Le jeton Cesium Ion est manquant pour charger le terrain.');
-      return;
-    }
-    Ion.defaultAccessToken = ionToken;
-
     let viewer: Viewer;
     try {
       viewer = new Viewer(host.current, {
@@ -67,7 +58,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         timeline: false,
         vrButton: false,
         shouldAnimate: false,
-        terrain: Terrain.fromWorldTerrain(),
       });
       setViewerError('');
     } catch (error) {
@@ -229,6 +219,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         {message && <span className="basis-full text-[10px] text-[#e79b8f]" role="status">{message}</span>}
       </div>
     </> : <div className="grid min-h-48 place-items-center px-6 py-10 text-center text-[11px] text-[#9da297]">{loading ? 'Lecture des points GPS MyChron…' : error || (gps.length ? 'Le CSV MyChron ne contient pas assez de coordonnées GPS valides.' : 'Associe un CSV MyChron contenant des coordonnées GPS pour afficher le circuit.')}</div>}
-    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie © Esri, Maxar, Earthstar Geographics · terrain Cesium Ion</p>
+    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie © Esri, Maxar, Earthstar Geographics</p>
   </section>;
 }
