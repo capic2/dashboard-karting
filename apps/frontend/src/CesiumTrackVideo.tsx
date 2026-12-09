@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArcGisMapServerImageryProvider,
   BoundingSphere,
-  Cartesian2,
   Cartesian3,
   Color,
   ConstantPositionProperty,
   Entity,
+  ImageryLayer,
   Ion,
   Matrix4,
   Math as CesiumMath,
@@ -39,11 +40,25 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
   useEffect(() => {
     if (!host.current || !gps.length) return;
     const ionToken = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim();
-    if (!ionToken) {
-      setViewerError('Le jeton Cesium Ion est manquant pour charger le terrain.');
-      return;
-    }
-    Ion.defaultAccessToken = ionToken;
+    if (ionToken) Ion.defaultAccessToken = ionToken;
+    const terrain = ionToken ? Terrain.fromWorldTerrain({ requestVertexNormals: true }) : undefined;
+    const imagery = ImageryLayer.fromProviderAsync(ArcGisMapServerImageryProvider.fromUrl(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer',
+      { enablePickFeatures: false },
+    ));
+
+    if (!terrain) setViewerError('Le terrain 3D Cesium Ion est indisponible : jeton manquant.');
+    terrain?.errorEvent.addEventListener(error => {
+      setViewerError(`Échec du chargement du terrain Cesium Ion : ${error.message}`);
+    });
+    terrain?.readyEvent.addEventListener(provider => {
+      provider.errorEvent.addEventListener(error => {
+        setViewerError(`Échec du chargement des tuiles terrain : ${error.message}`);
+      });
+    });
+    imagery.errorEvent.addEventListener(error => {
+      setViewerError(`Échec du chargement de l’imagerie Esri : ${error.message}`);
+    });
 
     let viewer: Viewer;
     try {
@@ -60,9 +75,15 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         timeline: false,
         vrButton: false,
         shouldAnimate: false,
-        terrain: Terrain.fromWorldTerrain(),
+        terrain,
+        baseLayer: imagery,
+        showRenderLoopErrors: false,
       });
-      setViewerError('');
+      viewer.scene.rethrowRenderErrors = false;
+      viewer.scene.renderError.addEventListener((_scene, error) => {
+        setViewerError(`Échec du rendu Cesium : ${error.message}`);
+      });
+      setViewerError(terrain ? '' : 'Le terrain 3D Cesium Ion est indisponible : jeton manquant.');
     } catch (error) {
       setViewerError(error instanceof Error ? error.message : String(error));
       return;
@@ -93,30 +114,22 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
     kartRef.current = kart;
     kartPositionRef.current = kartPosition;
 
-    const center = Cartesian3.fromDegrees(
-      (Math.min(...gps.map(point => point.longitude)) + Math.max(...gps.map(point => point.longitude))) / 2,
-      (Math.min(...gps.map(point => point.latitude)) + Math.max(...gps.map(point => point.latitude))) / 2,
-      0,
+    const firstPoint = gps[0];
+    const nextPoint = gps[1];
+    const firstLatitude = CesiumMath.toRadians(firstPoint.latitude);
+    const nextLatitude = CesiumMath.toRadians(nextPoint.latitude);
+    const longitudeDelta = CesiumMath.toRadians(nextPoint.longitude - firstPoint.longitude);
+    const heading = Math.atan2(
+      Math.sin(longitudeDelta) * Math.cos(nextLatitude),
+      Math.cos(firstLatitude) * Math.sin(nextLatitude)
+        - Math.sin(firstLatitude) * Math.cos(nextLatitude) * Math.cos(longitudeDelta),
     );
-    viewer.entities.add({
-      position: center,
-      label: {
-        text: '© Esri, Maxar, Earthstar Geographics',
-        font: '12px sans-serif',
-        fillColor: Color.WHITE,
-        showBackground: true,
-        backgroundColor: Color.fromCssColorString('#11140fee'),
-        pixelOffset: new Cartesian2(0, 170),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      },
-    });
-    const bounds = Cartesian3.fromDegreesArray(gps.flatMap(point => [point.longitude, point.latitude]));
-    // Frame the actual track with a compact margin so the circuit fills the export.
-    const trackBounds = BoundingSphere.fromPoints(bounds);
-    viewer.camera.viewBoundingSphere(trackBounds, {
-      heading: 0,
-      pitch: CesiumMath.toRadians(-58),
-      range: Math.max(260, trackBounds.radius * 1.9),
+    const firstPosition = positions[0];
+    // Start close to the circuit at the first MyChron GPS point, looking along the run.
+    viewer.camera.viewBoundingSphere(new BoundingSphere(firstPosition, 0), {
+      heading,
+      pitch: CesiumMath.toRadians(-55),
+      range: 450,
     });
     viewer.camera.lookAtTransform(Matrix4.IDENTITY);
     viewerRef.current = viewer;
@@ -206,9 +219,9 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
       <span className="rounded-full border border-[#3e4930] bg-[#252b1f] px-2.5 py-1 text-[9px] text-[#c8f05a]">{gps.length} points GPS</span>
     </div>
     {gps.length >= 2 ? <>
-      <div className="relative h-[min(56vw,440px)] min-h-[260px] w-full bg-[#10140f]">
+      <div className="relative h-[min(42vw,360px)] min-h-[220px] w-full bg-[#10140f]">
         <div ref={host} className="h-full w-full" />
-        {viewerError && <div className="absolute inset-0 grid place-items-center bg-[#10140f] px-6 text-center text-[11px] text-[#e79b8f]">{viewerError}</div>}
+        {viewerError && <div className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded-md border border-[#754940] bg-[#211815e8] px-3 py-2 text-[10px] text-[#f0a091]" role="status">{viewerError}</div>}
       </div>
       <div className="flex flex-wrap items-end gap-3 border-t border-[#292d27] p-3">
         <label className="flex flex-col gap-1 text-[8px] tracking-[.08em] text-[#92998b]">DURÉE DE LA VIDÉO (S)
@@ -222,6 +235,6 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         {message && <span className="basis-full text-[10px] text-[#e79b8f]" role="status">{message}</span>}
       </div>
     </> : <div className="grid min-h-48 place-items-center px-6 py-10 text-center text-[11px] text-[#9da297]">{loading ? 'Lecture des points GPS MyChron…' : error || (gps.length ? 'Le CSV MyChron ne contient pas assez de coordonnées GPS valides.' : 'Associe un CSV MyChron contenant des coordonnées GPS pour afficher le circuit.')}</div>}
-    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie et terrain © Cesium Ion</p>
+    <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Imagerie © Esri, Maxar, Earthstar Geographics · terrain 3D © Cesium Ion</p>
   </section>;
 }
