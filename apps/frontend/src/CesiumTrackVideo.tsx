@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArcGisMapServerImageryProvider,
   BoundingSphere,
   Cartesian3,
   Color,
@@ -12,6 +11,8 @@ import {
   Math as CesiumMath,
   PolylineGlowMaterialProperty,
   Viewer,
+  WebMapTileServiceImageryProvider,
+  WebMercatorTilingScheme,
 } from 'cesium';
 import type { TelemetryPoint } from './api';
 
@@ -65,13 +66,20 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
 
   useEffect(() => {
     if (!host.current || !gps.length) return;
-    const imagery = ImageryLayer.fromProviderAsync(ArcGisMapServerImageryProvider.fromUrl(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer',
-      { enablePickFeatures: false },
-    ));
+    const ignImagery = new WebMapTileServiceImageryProvider({
+      url: 'https://data.geopf.fr/wmts',
+      layer: 'ORTHOIMAGERY.ORTHOPHOTOS',
+      style: 'normal',
+      format: 'image/jpeg',
+      tileMatrixSetID: 'PM',
+      tilingScheme: new WebMercatorTilingScheme(),
+      credit: '© IGN – Géoplateforme',
+      enablePickFeatures: false,
+    });
+    const imagery = ImageryLayer.fromProviderAsync(Promise.resolve(ignImagery));
 
     imagery.errorEvent.addEventListener(error => {
-      setViewerError(`Échec du chargement de l’imagerie Esri : ${error.message}`);
+      setViewerError(`Échec du chargement des orthophotos IGN : ${error.message}`);
     });
 
     let viewer: Viewer;
