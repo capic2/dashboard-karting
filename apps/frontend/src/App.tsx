@@ -191,6 +191,46 @@ function SessionSummary({ session, telemetryPoints, connected }: { session: Kart
   </section>;
 }
 
+function SessionSummary({ session, telemetryPoints, connected }: { session: KartingSession; telemetryPoints: import('./api').TelemetryPoint[]; connected: boolean }) {
+  const fileName = (path: string | null) => path?.split('/').pop() || 'Non associé';
+  const date = session.run_at
+    ? new Date(session.run_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
+    : 'Date à renseigner';
+  const renderLabel: Record<KartingSession['render_status'], string> = {
+    ready: 'À générer', queued: 'En attente', processing: 'En cours', completed: 'Terminé', failed: 'Échec', cancelled: 'Annulé',
+  };
+  const youtubeLabel: Record<KartingSession['youtube_status'], string> = {
+    not_uploaded: 'Pas encore publié', queued: 'En attente', uploading: 'Envoi en cours', uploaded: 'Publié', failed: 'Échec', cancelled: 'Annulé',
+  };
+  const rowClass = 'flex items-start justify-between gap-3 border-b border-[#252923] py-2 last:border-0 last:pb-0';
+  const rowLabelClass = 'shrink-0 text-[10px] text-[#92998b]';
+  const rowValueClass = 'min-w-0 break-words text-right text-[10px] text-[#dce1d7]';
+  const summaryLinkClass = 'text-[#c8f05a] hover:underline';
+  return <section className="grid gap-3" aria-label="Résumé de la session">
+    <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-[#2a2e29] bg-gradient-to-r from-[#1d2119] to-[#171a17] p-4 sm:flex-row sm:items-center">
+      <div><div className="eyebrow mb-2 text-[#8fab40]">VUE D’ENSEMBLE</div><h2 className="m-0 text-xl font-bold tracking-tight">{session.title.replaceAll('_', ' ')}</h2><p className="mt-1.5 text-[11px] text-[#9da297]">{date} <span className="px-1 text-[#52594c]">·</span> {session.track || 'Circuit à renseigner'}</p></div>
+      <span className={`inline-flex shrink-0 items-center gap-2 rounded border px-2.5 py-2 font-mono text-[8px] tracking-wide ${session.ready_to_render ? 'border-[#3e4930] bg-[#20271a] text-[#c8f05a]' : 'border-[#55462a] bg-[#282315] text-[#edc876]'}`}><span className={`h-1.5 w-1.5 rounded-full ${session.ready_to_render ? 'bg-[#9bd04a]' : 'bg-[#e2a936]'}`} />{session.ready_to_render ? 'PRÊTE POUR LE RENDU' : 'SOURCES À COMPLÉTER'}</span>
+    </div>
+    <div className="grid grid-cols-3 gap-2 max-[620px]:gap-1.5">
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#2a2e29] bg-[#171a17] p-3 max-[620px]:px-2"><span className="flex items-center gap-1.5 font-mono text-[8px] tracking-wide text-[#92998b] max-[620px]:text-[7px]"><Timer size={14} className="text-[#b9da61]" /> DURÉE</span><strong className="truncate text-[13px] text-[#e8ecdf] max-[620px]:text-[11px]">{formatDuration(session.duration_seconds).replace('Durée ', '')}</strong></div>
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#2a2e29] bg-[#171a17] p-3 max-[620px]:px-2"><span className="flex items-center gap-1.5 font-mono text-[8px] tracking-wide text-[#92998b] max-[620px]:text-[7px]"><Activity size={14} className="text-[#b9da61]" /> VITESSE MAX.</span><strong className="truncate text-[13px] text-[#e8ecdf] max-[620px]:text-[11px]">{telemetryMaximum(telemetryPoints, 'speed')}</strong></div>
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#2a2e29] bg-[#171a17] p-3 max-[620px]:px-2"><span className="flex items-center gap-1.5 font-mono text-[8px] tracking-wide text-[#92998b] max-[620px]:text-[7px]"><Gauge size={14} className="text-[#b9da61]" /> RÉGIME MAX.</span><strong className="truncate text-[13px] text-[#e8ecdf] max-[620px]:text-[11px]">{telemetryMaximum(telemetryPoints, 'rpm')}</strong></div>
+    </div>
+    <div className="grid grid-cols-2 gap-2.5 max-[620px]:grid-cols-1">
+      <section className="panel min-w-0 p-3.5"><div className="mb-1 flex items-center gap-2 border-b border-[#292d27] pb-3"><CalendarDays size={15} className="text-[#8fab40]" /><h3 className="m-0 text-xs font-bold text-[#e2e6dc]">Session</h3></div><dl className="m-0 grid">
+        <div className={rowClass}><dt className={rowLabelClass}>Date et heure</dt><dd className={rowValueClass}>{date}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Circuit</dt><dd className={rowValueClass}>{session.track || 'À renseigner'}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Durée</dt><dd className={rowValueClass}>{formatDuration(session.duration_seconds).replace('Durée ', '')}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Dossier source</dt><dd className={rowValueClass} title={session.folder}>{fileName(session.folder)}</dd></div>
+      </dl></section>
+      <section className="panel min-w-0 p-3.5"><div className="mb-1 flex items-center gap-2 border-b border-[#292d27] pb-3"><Link2 size={15} className="text-[#8fab40]" /><h3 className="m-0 text-xs font-bold text-[#e2e6dc]">Fichiers et données</h3></div><dl className="m-0 grid">
+        <div className={rowClass}><dt className={rowLabelClass}>Vidéo embarquée</dt><dd className={rowValueClass}>{fileName(session.video_path)}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Source YouTube</dt><dd className={rowValueClass}>{session.youtube_source_url ? <a className={summaryLinkClass} href={session.youtube_source_url} target="_blank" rel="noreferrer">Vidéo associée ↗</a> : 'Non associée'}</dd></div><div className={rowClass}><dt className={rowLabelClass}>CSV MyChron</dt><dd className={rowValueClass}>{fileName(session.csv_path)}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Fichier OSV</dt><dd className={rowValueClass}>{session.osv_paths.length ? session.osv_paths.map(fileName).join(', ') : 'Non associé'}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Points synchronisés</dt><dd className={rowValueClass}>{telemetryPoints.length ? telemetryPoints.length.toLocaleString('fr-FR') : 'Aucun'}</dd></div>
+      </dl></section>
+      <section className="panel min-w-0 p-3.5"><div className="mb-1 flex items-center gap-2 border-b border-[#292d27] pb-3"><Gauge size={15} className="text-[#8fab40]" /><h3 className="m-0 text-xs font-bold text-[#e2e6dc]">Traitement vidéo</h3></div><dl className="m-0 grid">
+        <div className={rowClass}><dt className={rowLabelClass}>Rendu</dt><dd className={rowValueClass}>{renderLabel[session.render_status]}{session.render_status === 'processing' || session.render_status === 'queued' ? ` · ${session.render_progress}%` : ''}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Publication YouTube</dt><dd className={rowValueClass}>{youtubeLabel[session.youtube_status]}{session.youtube_status === 'uploaded' && session.youtube_video_id ? <> · <a className={summaryLinkClass} href={`https://www.youtube.com/watch?v=${session.youtube_video_id}`} target="_blank" rel="noreferrer">Voir la vidéo ↗</a></> : ''}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Chaîne connectée</dt><dd className={rowValueClass}>{connected ? 'Oui' : 'Non'}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Vidéo rendue</dt><dd className={rowValueClass}>{session.output_url ? <a className={summaryLinkClass} href={session.output_url} download>Télécharger le rendu ↗</a> : 'Pas encore disponible'}</dd></div>
+        <div className={rowClass}><dt className={rowLabelClass}>Titre YouTube</dt><dd className={rowValueClass}>{session.youtube_title || 'Non défini'}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Layout d’incrustation</dt><dd className={rowValueClass}>{session.layout_id}</dd></div><div className={rowClass}><dt className={rowLabelClass}>Décalage de synchronisation</dt><dd className={rowValueClass}>{session.gpx_offset_seconds.toLocaleString('fr-FR')} s</dd></div><div className={rowClass}><dt className={rowLabelClass}>Mesures affichées</dt><dd className={rowValueClass}>{session.overlay_layout.filter(widget => widget.visible).length}</dd></div>
+      </dl>{session.render_message && <p className="mb-0 mt-2.5 break-words text-[10px] text-[#b8c793]">{session.render_message}</p>}{session.youtube_error && <p className="mb-0 mt-2.5 break-words text-[10px] text-[#f18a7d]">{session.youtube_error}</p>}</section>
+    </div>
+  </section>;
+}
+
 function App() {
   const [user, setUser] = useState<string | null>(null);
   const [sessions, setSessions] = useState<KartingSession[]>([]);
