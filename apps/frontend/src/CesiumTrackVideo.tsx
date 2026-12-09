@@ -6,10 +6,11 @@ import {
   Color,
   ConstantPositionProperty,
   Entity,
+  Ion,
   Matrix4,
   Math as CesiumMath,
   PolylineGlowMaterialProperty,
-  UrlTemplateImageryProvider,
+  Terrain,
   Viewer,
 } from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
@@ -28,6 +29,7 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
   const [duration, setDuration] = useState(String(Math.min(180, Math.max(15, defaultDuration || 60))));
   const [recording, setRecording] = useState(false);
   const [message, setMessage] = useState('');
+  const [viewerError, setViewerError] = useState('');
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
   const gps = useMemo(() => points.filter((point): point is GpsPoint =>
@@ -37,27 +39,35 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
 
   useEffect(() => {
     if (!host.current || !gps.length) return;
-    const viewer = new Viewer(host.current, {
-      animation: false,
-      baseLayerPicker: false,
-      fullscreenButton: false,
-      geocoder: false,
-      homeButton: false,
-      infoBox: false,
-      navigationHelpButton: false,
-      sceneModePicker: false,
-      selectionIndicator: false,
-      timeline: false,
-      vrButton: false,
-      shouldAnimate: false,
-      baseLayer: false,
-    });
-    viewer.imageryLayers.removeAll();
-    viewer.imageryLayers.addImageryProvider(new UrlTemplateImageryProvider({
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      credit: '© OpenStreetMap contributors',
-      maximumLevel: 19,
-    }));
+    const ionToken = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim();
+    if (!ionToken) {
+      setViewerError('Le jeton Cesium Ion est manquant pour charger le fond cartographique.');
+      return;
+    }
+
+    Ion.defaultAccessToken = ionToken;
+    let viewer: Viewer;
+    try {
+      viewer = new Viewer(host.current, {
+        animation: false,
+        baseLayerPicker: false,
+        fullscreenButton: false,
+        geocoder: false,
+        homeButton: false,
+        infoBox: false,
+        navigationHelpButton: false,
+        sceneModePicker: false,
+        selectionIndicator: false,
+        timeline: false,
+        vrButton: false,
+        shouldAnimate: false,
+        terrain: Terrain.fromWorldTerrain(),
+      });
+      setViewerError('');
+    } catch (error) {
+      setViewerError(error instanceof Error ? error.message : String(error));
+      return;
+    }
     viewer.scene.globe.baseColor = Color.fromCssColorString('#1b211a');
     viewer.scene.globe.depthTestAgainstTerrain = false;
     viewer.scene.backgroundColor = Color.fromCssColorString('#10140f');
@@ -197,7 +207,10 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
       <span className="rounded-full border border-[#3e4930] bg-[#252b1f] px-2.5 py-1 text-[9px] text-[#c8f05a]">{gps.length} points GPS</span>
     </div>
     {gps.length >= 2 ? <>
-      <div ref={host} className="h-[min(56vw,440px)] min-h-[260px] w-full bg-[#10140f]" />
+      <div className="relative h-[min(56vw,440px)] min-h-[260px] w-full bg-[#10140f]">
+        <div ref={host} className="h-full w-full" />
+        {viewerError && <div className="absolute inset-0 grid place-items-center bg-[#10140f] px-6 text-center text-[11px] text-[#e79b8f]">{viewerError}</div>}
+      </div>
       <div className="flex flex-wrap items-end gap-3 border-t border-[#292d27] p-3">
         <label className="flex flex-col gap-1 text-[8px] tracking-[.08em] text-[#92998b]">DURÉE DE LA VIDÉO (S)
           <input className="w-28 rounded-md border border-[#343a32] bg-[#111310] px-2 py-2 text-[11px] text-[#e8ecdf] outline-none focus:border-[#8ea849]" type="number" min="5" max="600" value={duration} disabled={recording} onChange={event => setDuration(event.target.value)} />
