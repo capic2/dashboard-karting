@@ -2,7 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
-  Link2, LoaderCircle, LogOut, MapPin, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
+  Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
   Trash2, SquarePlay, Zap, X,
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession, type OverlayWidget } from './api';
@@ -122,18 +122,37 @@ function RunDetails({ session, onSaved, onError }: { session: KartingSession; on
   const [runAt, setRunAt] = useState(localDateTime(session.run_at));
   const [track, setTrack] = useState(session.track ?? '');
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => { setRunAt(localDateTime(session.run_at)); setTrack(session.track ?? ''); }, [session.id, session.run_at, session.track]);
+  function cancel() {
+    setRunAt(localDateTime(session.run_at));
+    setTrack(session.track ?? '');
+    setEditing(false);
+  }
   async function save() {
     setSaving(true);
-    try { onSaved(await api.sessionDetails(session.id, { run_at: runAt ? new Date(runAt).toISOString() : null, track })); }
+    try { onSaved(await api.sessionDetails(session.id, { run_at: runAt ? new Date(runAt).toISOString() : null, track })); setEditing(false); }
     catch (error) { onError((error as Error).message); }
     finally { setSaving(false); }
   }
-  return <div className="panel run-details"><div className="panel-heading compact"><div><div className="eyebrow">INFORMATIONS DU RUN</div><h2>Date, heure <span>et circuit</span></h2></div></div><div className="run-detail-fields">
-    <label><span><CalendarDays size={13} /> DATE ET HEURE</span><input type="datetime-local" value={runAt} onChange={event => setRunAt(event.target.value)} /></label>
-    <label><span><MapPin size={13} /> CIRCUIT</span><input value={track} onChange={event => setTrack(event.target.value)} placeholder="Ex. Le Mans Karting" maxLength={255} /></label>
-    <button className="secondary small" onClick={save} disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Enregistrer</button>
-  </div></div>;
+  const date = session.run_at
+    ? new Date(session.run_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
+    : 'Date à renseigner';
+  return <div className="panel grid gap-3 p-3.5">
+    <div className="flex items-center justify-between gap-3 border-b border-[#292d27] pb-2.5">
+      <div><div className="eyebrow">INFORMATIONS DU RUN</div><h2 className="m-0 mt-1 text-xs font-bold text-[#e2e6dc]">Date, heure et circuit</h2></div>
+      {editing
+        ? <div className="flex gap-2"><button className="secondary small" onClick={cancel} disabled={saving}>Annuler</button><button className="secondary small" onClick={save} disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Enregistrer</button></div>
+        : <button className="secondary small" onClick={() => setEditing(true)}><Pencil size={13} /> Modifier</button>}
+    </div>
+    {editing ? <div className="grid grid-cols-2 items-end gap-2 max-[620px]:grid-cols-1">
+      <label className="min-w-0 text-[9px] text-[#9da496]"><span className="mb-1.5 flex items-center gap-1.5 font-mono"><CalendarDays size={13} /> DATE ET HEURE</span><input className="h-[34px] w-full rounded border border-[#343a31] bg-[#111310] px-2 text-[10px] text-[#e8ecdf] focus:border-[#8ea849] focus:outline-none" type="datetime-local" value={runAt} onChange={event => setRunAt(event.target.value)} /></label>
+      <label className="min-w-0 text-[9px] text-[#9da496]"><span className="mb-1.5 flex items-center gap-1.5 font-mono"><MapPin size={13} /> CIRCUIT</span><input className="h-[34px] w-full rounded border border-[#343a31] bg-[#111310] px-2 text-[10px] text-[#e8ecdf] focus:border-[#8ea849] focus:outline-none" value={track} onChange={event => setTrack(event.target.value)} placeholder="Ex. Le Mans Karting" maxLength={255} /></label>
+    </div> : <dl className="m-0 grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+      <div><dt className="mb-1 flex items-center gap-1.5 text-[9px] text-[#92998b]"><CalendarDays size={13} /> DATE ET HEURE</dt><dd className="m-0 text-[11px] text-[#dce1d7]">{date}</dd></div>
+      <div><dt className="mb-1 flex items-center gap-1.5 text-[9px] text-[#92998b]"><MapPin size={13} /> CIRCUIT</dt><dd className="m-0 text-[11px] text-[#dce1d7]">{session.track || 'Circuit à renseigner'}</dd></div>
+    </dl>}
+  </div>;
 }
 
 function SessionSummary({ session, telemetryPoints, connected }: { session: KartingSession; telemetryPoints: import('./api').TelemetryPoint[]; connected: boolean }) {
@@ -152,10 +171,6 @@ function SessionSummary({ session, telemetryPoints, connected }: { session: Kart
   const rowValueClass = 'min-w-0 break-words text-right text-[10px] text-[#dce1d7]';
   const summaryLinkClass = 'text-[#c8f05a] hover:underline';
   return <section className="grid gap-3" aria-label="Résumé de la session">
-    <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-[#2a2e29] bg-gradient-to-r from-[#1d2119] to-[#171a17] p-4 sm:flex-row sm:items-center">
-      <div><div className="eyebrow mb-2 text-[#8fab40]">VUE D’ENSEMBLE</div><h2 className="m-0 text-xl font-bold tracking-tight">{session.title.replaceAll('_', ' ')}</h2><p className="mt-1.5 text-[11px] text-[#9da297]">{date} <span className="px-1 text-[#52594c]">·</span> {session.track || 'Circuit à renseigner'}</p></div>
-      <span className={`inline-flex shrink-0 items-center gap-2 rounded border px-2.5 py-2 font-mono text-[8px] tracking-wide ${session.ready_to_render ? 'border-[#3e4930] bg-[#20271a] text-[#c8f05a]' : 'border-[#55462a] bg-[#282315] text-[#edc876]'}`}><span className={`h-1.5 w-1.5 rounded-full ${session.ready_to_render ? 'bg-[#9bd04a]' : 'bg-[#e2a936]'}`} />{session.ready_to_render ? 'PRÊTE POUR LE RENDU' : 'SOURCES À COMPLÉTER'}</span>
-    </div>
     <div className="grid grid-cols-3 gap-2 max-[620px]:gap-1.5">
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#2a2e29] bg-[#171a17] p-3 max-[620px]:px-2"><span className="flex items-center gap-1.5 font-mono text-[8px] tracking-wide text-[#92998b] max-[620px]:text-[7px]"><Timer size={14} className="text-[#b9da61]" /> DURÉE</span><strong className="truncate text-[13px] text-[#e8ecdf] max-[620px]:text-[11px]">{formatDuration(session.duration_seconds).replace('Durée ', '')}</strong></div>
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#2a2e29] bg-[#171a17] p-3 max-[620px]:px-2"><span className="flex items-center gap-1.5 font-mono text-[8px] tracking-wide text-[#92998b] max-[620px]:text-[7px]"><Activity size={14} className="text-[#b9da61]" /> VITESSE MAX.</span><strong className="truncate text-[13px] text-[#e8ecdf] max-[620px]:text-[11px]">{telemetryMaximum(telemetryPoints, 'speed')}</strong></div>
