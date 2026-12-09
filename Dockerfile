@@ -1,5 +1,6 @@
 FROM node:26-alpine AS frontend-build
 ARG KARTING_DEPLOY_VERSION=0.1.0
+ARG KARTING_CESIUM_TOKEN_CACHE_KEY=local
 ENV VITE_APP_VERSION=${KARTING_DEPLOY_VERSION}
 WORKDIR /src
 RUN npm install --global pnpm@12.26.0
@@ -8,7 +9,7 @@ COPY apps/frontend/package.json apps/frontend/package.json
 RUN pnpm install --frozen-lockfile
 COPY apps/frontend/ apps/frontend/
 RUN --mount=type=secret,id=VITE_CESIUM_ION_TOKEN,env=VITE_CESIUM_ION_TOKEN,required=false \
-    pnpm --dir apps/frontend build
+    test -n "$KARTING_CESIUM_TOKEN_CACHE_KEY" && pnpm --dir apps/frontend build
 
 FROM python:3.14-slim AS app
 ARG KARTING_DEPLOY_VERSION=0.1.0
