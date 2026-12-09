@@ -1,26 +1,18 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { viteStaticCopy } from 'vite-plugin-static-copy';
+import cesium from 'vite-plugin-cesium';
+import path from 'path';
+
+const configDirectory = import.meta.dirname;
+const cesiumBuildRootPath = path.resolve(configDirectory, 'node_modules/cesium/Build');
+const cesiumBuildPath = path.join(cesiumBuildRootPath, 'Cesium');
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    viteStaticCopy({
-      targets: [
-        ...['Workers', 'ThirdParty', 'Assets', 'Widgets'].map(directory => ({
-          src: `node_modules/cesium/Build/Cesium/${directory}/**/*`,
-          dest: 'cesium',
-          rename: { stripBase: 4 },
-        })),
-      {
-        src: 'node_modules/cesium/Build/Cesium/Assets/approximateTerrainHeights.json',
-        dest: 'cesium',
-        rename: { stripBase: true },
-      },
-      ],
-    }),
+    cesium({ cesiumBuildRootPath, cesiumBuildPath }),
   ],
   server: {
     port: 5173,
