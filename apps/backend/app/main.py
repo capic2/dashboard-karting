@@ -23,9 +23,9 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
 from .media import VIDEO_SUFFIXES, mychron_metadata, relative_path, resolve_media_path, serialize_session
-from .models import KartingSession
+from .models import KartingSession, MediaYoutubeUpload
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
+from .schemas import LoginRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import finish_authorization, is_connected, save_download_cookies, start_authorization
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
@@ -170,6 +170,85 @@ def update_session_details(session_id: str, payload: SessionDetailsUpdate, _user
 def list_sessions(_user: str = AuthUser, db: Session = Depends(get_db)):
     rows = db.scalars(select(KartingSession).order_by(KartingSession.created_at.desc())).all()
     return [serialize_session(row) for row in rows]
+
+
+@app.get("/api/media/videos")
+def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
+    root = settings.media_root.resolve()
+    uploads = db.scalars(select(MediaYoutubeUpload).order_by(MediaYoutubeUpload.created_at.desc())).all()
+    latest_upload = {}
+    for upload in uploads:
+        latest_upload.setdefault(upload.source_path, upload)
+    videos = []
+    if root.is_dir():
+        for current, dirs, files in os.walk(root, followlinks=False):
+            dirs[:] = [name for name in dirs if not name.startswith(".")]
+            current_dir = Path(current)
+            for name in sorted(files, key=str.casefold):
+                path = current_dir / name
+                if name.startswith(".") or path.is_symlink() or path.suffix.lower() != ".mp4":
+                    continue
+                relative = path.relative_to(root).as_posix()
+                stat = path.stat()
+                upload = latest_upload.get(relative)
+                videos.append({
+                    "path": relative,
+                    "name": relative,
+                    "size": stat.st_size,
+                    "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                    "upload": {
+                        "status": upload.status,
+                        "progress": upload.progress,
+                        "video_id": upload.youtube_video_id,
+                        "error": upload.error,
+                    } if upload else None,
+                })
+    return sorted(videos, key=lambda video: video["modified_at"], reverse=True)
+
+
+@app.post("/api/media/youtube-uploads")
+def queue_media_youtube_upload(payload: MediaYouTubeUploadRequest, _user: str = AuthUser, db: Session = Depends(get_db)):
+    try:
+        source = resolve_media_path(payload.path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not source or source.suffix.lower() != ".mp4":
+        raise HTTPException(status_code=400, detail="Sélectionnez un fichier MP4 du serveur média")
+    if not is_connected():
+        raise HTTPException(status_code=409, detail="Connectez le compte YouTube avant l’envoi")
+    active = db.scalars(select(MediaYoutubeUpload).where(
+        MediaYoutubeUpload.source_path == payload.path,
+        MediaYoutubeUpload.status.in_(["queued", "uploading"]),
+    )).first()
+    if active:
+        raise HTTPException(status_code=409, detail="L’envoi de cette vidéo est déjà en cours")
+    upload = db.scalars(select(MediaYoutubeUpload).where(
+        MediaYoutubeUpload.source_path == payload.path,
+        MediaYoutubeUpload.status == "failed",
+        MediaYoutubeUpload.youtube_video_id.is_not(None),
+    ).order_by(MediaYoutubeUpload.created_at.desc())).first()
+    if upload:
+        upload.title = payload.title
+        upload.description = payload.description
+        upload.privacy = payload.privacy
+        upload.status = "queued"
+        upload.progress = 95
+        upload.error = None
+    else:
+        upload = MediaYoutubeUpload(
+            id=str(uuid4()), source_path=payload.path, title=payload.title,
+            description=payload.description, privacy=payload.privacy,
+        )
+        db.add(upload)
+    db.commit()
+    try:
+        youtube_queue().enqueue("app.tasks.upload_media_video_to_youtube", upload.id, job_id=f"karting-media-youtube-{upload.id}", result_ttl=86400)
+    except RedisError as exc:
+        upload.status = "failed"
+        upload.error = "Redis indisponible"
+        db.commit()
+        raise HTTPException(status_code=503, detail="File d’envoi YouTube indisponible") from exc
+    return {"id": upload.id, "status": upload.status}
 
 
 @app.get("/api/sessions/{session_id}")

@@ -18,10 +18,10 @@ from rq import get_current_job
 from .config import settings
 from .database import SessionLocal
 from .media import resolve_media_path
-from .models import KartingSession
+from .models import KartingSession, MediaYoutubeUpload
 from .overlay_layout import overlay_layout_xml
 from .queueing import redis_connection, youtube_queue
-from .youtube import upload_video
+from .youtube import upload_media_video, upload_video
 from .youtube import download_cookies, youtube_video_id
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
 
@@ -277,4 +277,56 @@ def upload_to_youtube(session_id: str) -> str:
                 session.youtube_error = None if session.youtube_status == "cancelled" else str(exc)[:1000]
                 db.commit()
         redis_connection().delete(f"karting:cancel-upload:{session_id}")
+        raise
+
+
+def upload_media_video_to_youtube(upload_id: str) -> str:
+    with SessionLocal() as db:
+        upload = db.get(MediaYoutubeUpload, upload_id)
+        if not upload:
+            raise RuntimeError("Envoi média introuvable")
+        upload.status = "uploading"
+        upload.error = None
+        db.commit()
+        source_path = upload.source_path
+        title = upload.title
+        description = upload.description
+        privacy = upload.privacy
+        existing_video_id = upload.youtube_video_id
+    try:
+        source = resolve_media_path(source_path) if not existing_video_id else None
+        if not existing_video_id and (not source or source.suffix.lower() != ".mp4"):
+            raise RuntimeError("Le fichier MP4 source est introuvable")
+
+        def update_progress(value: int) -> None:
+            with SessionLocal() as db:
+                row = db.get(MediaYoutubeUpload, upload_id)
+                if row:
+                    row.progress = value
+                    db.commit()
+
+        def save_uploaded_video(video_id: str) -> None:
+            with SessionLocal() as db:
+                row = db.get(MediaYoutubeUpload, upload_id)
+                if row:
+                    row.youtube_video_id = video_id
+                    db.commit()
+
+        video_id = upload_media_video(source, title, description, privacy, update_progress, save_uploaded_video, existing_video_id)
+        with SessionLocal() as db:
+            row = db.get(MediaYoutubeUpload, upload_id)
+            if row:
+                row.status = "uploaded"
+                row.progress = 100
+                row.youtube_video_id = video_id
+                row.error = None
+                db.commit()
+        return video_id
+    except Exception as exc:
+        with SessionLocal() as db:
+            row = db.get(MediaYoutubeUpload, upload_id)
+            if row:
+                row.status = "failed"
+                row.error = str(exc)[:1000]
+                db.commit()
         raise
