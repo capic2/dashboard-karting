@@ -570,10 +570,6 @@ def cancel_youtube_upload(session_id: str, _user: str = AuthUser, db: Session = 
 static_dir = Path(__file__).parent / "static"
 if static_dir.is_dir():
     app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
-    cesium_dir = static_dir / "cesium"
-    if cesium_dir.is_dir():
-        app.mount("/cesium", StaticFiles(directory=cesium_dir), name="cesium")
-
     @app.get("/{full_path:path}")
     def frontend(full_path: str):
         if full_path.startswith("api/"):

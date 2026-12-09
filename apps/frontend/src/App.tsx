@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
   Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
@@ -7,8 +7,6 @@ import {
 } from 'lucide-react';
 import { api, type AppVersion, type Candidates, type KartingSession, type OverlayWidget } from './api';
 import { DEFAULT_OVERLAY_LAYOUT, OVERLAY_METRICS, YoutubeOverlayPreview } from './YoutubeOverlayPreview';
-const CesiumTrackVideo = lazy(() => import('./CesiumTrackVideo').then(module => ({ default: module.CesiumTrackVideo })));
-
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
 
@@ -467,9 +465,6 @@ function App() {
               <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
               <SessionSummary session={selected} telemetryPoints={telemetryPoints} connected={connected} />
             </div> : <div id="session-panel-video" role="tabpanel" aria-labelledby="session-tab-video" className="grid min-w-0 gap-3">
-            <Suspense fallback={<div className="grid min-h-48 place-items-center rounded-xl border border-[#2a2e29] bg-[#141612] text-[10px] text-[#9da297]">Chargement du rendu Cesium…</div>}>
-              <CesiumTrackVideo key={selected.id} points={telemetryPoints} defaultDuration={selected.duration_seconds} error={telemetryError} loading={telemetryLoading} />
-            </Suspense>
             <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
