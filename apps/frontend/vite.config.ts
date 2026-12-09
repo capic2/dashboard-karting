@@ -8,10 +8,18 @@ export default defineConfig({
     react(),
     tailwindcss(),
     viteStaticCopy({
-      targets: ['Workers', 'ThirdParty', 'Assets', 'Widgets'].map(directory => ({
-        src: `node_modules/cesium/Build/Cesium/${directory}`,
+      targets: [
+        ...['Workers', 'ThirdParty', 'Assets', 'Widgets'].map(directory => ({
+          src: `node_modules/cesium/Build/Cesium/${directory}/**/*`,
+          dest: 'cesium',
+          rename: { stripBase: 4 },
+        })),
+      {
+        src: 'node_modules/cesium/Build/Cesium/Assets/approximateTerrainHeights.json',
         dest: 'cesium',
-      })),
+        rename: { stripBase: true },
+      },
+      ],
     }),
   ],
   server: {
