@@ -17,7 +17,7 @@ import type { TelemetryPoint } from './api';
 
 type GpsPoint = TelemetryPoint & { latitude: number; longitude: number };
 
-export function CesiumTrackVideo({ points, defaultDuration, error }: { points: TelemetryPoint[]; defaultDuration: number | null; error?: string }) {
+export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { points: TelemetryPoint[]; defaultDuration: number | null; error?: string; loading?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const kartRef = useRef<Entity | null>(null);
@@ -209,7 +209,7 @@ export function CesiumTrackVideo({ points, defaultDuration, error }: { points: T
         {videoUrl && <a className="rounded-md border border-[#343a32] px-3 py-2 text-[10px] text-[#e8ecdf] hover:border-[#8ea849]" href={videoUrl} download="karting-cesium.webm">Télécharger la vidéo WebM</a>}
         {message && <span className="basis-full text-[10px] text-[#e79b8f]" role="status">{message}</span>}
       </div>
-    </> : <div className="grid min-h-48 place-items-center px-6 py-10 text-center text-[11px] text-[#9da297]">{error || (gps.length ? 'Le CSV MyChron ne contient pas assez de coordonnées GPS valides.' : 'Associe un CSV MyChron contenant des coordonnées GPS pour afficher le circuit.')}</div>}
+    </> : <div className="grid min-h-48 place-items-center px-6 py-10 text-center text-[11px] text-[#9da297]">{loading ? 'Lecture des points GPS MyChron…' : error || (gps.length ? 'Le CSV MyChron ne contient pas assez de coordonnées GPS valides.' : 'Associe un CSV MyChron contenant des coordonnées GPS pour afficher le circuit.')}</div>}
     <p className="m-0 border-t border-[#292d27] px-3 py-2 text-[9px] text-[#788071]">Cartographie © OpenStreetMap contributors · rendu local dans le navigateur</p>
   </section>;
 }
