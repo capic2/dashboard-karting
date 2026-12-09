@@ -26,7 +26,10 @@ jobs:
 
       - name: Compute deployment version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           build_date="$(date -u +%Y-%m-%d)"
           build_number="$(gh api --paginate \
             --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | .id" \
