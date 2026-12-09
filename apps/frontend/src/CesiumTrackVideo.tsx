@@ -6,6 +6,7 @@ import {
   Color,
   ConstantPositionProperty,
   Entity,
+  HeadingPitchRange,
   Ion,
   Matrix4,
   Math as CesiumMath,
@@ -93,13 +94,19 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
     kartRef.current = kart;
     kartPositionRef.current = kartPosition;
 
-    const center = Cartesian3.fromDegrees(
-      (Math.min(...gps.map(point => point.longitude)) + Math.max(...gps.map(point => point.longitude))) / 2,
-      (Math.min(...gps.map(point => point.latitude)) + Math.max(...gps.map(point => point.latitude))) / 2,
-      0,
+    const firstPoint = gps[0];
+    const nextPoint = gps[1];
+    const firstLatitude = CesiumMath.toRadians(firstPoint.latitude);
+    const nextLatitude = CesiumMath.toRadians(nextPoint.latitude);
+    const longitudeDelta = CesiumMath.toRadians(nextPoint.longitude - firstPoint.longitude);
+    const heading = Math.atan2(
+      Math.sin(longitudeDelta) * Math.cos(nextLatitude),
+      Math.cos(firstLatitude) * Math.sin(nextLatitude)
+        - Math.sin(firstLatitude) * Math.cos(nextLatitude) * Math.cos(longitudeDelta),
     );
+    const firstPosition = positions[0];
     viewer.entities.add({
-      position: center,
+      position: firstPosition,
       label: {
         text: '© Esri, Maxar, Earthstar Geographics',
         font: '12px sans-serif',
@@ -110,13 +117,11 @@ export function CesiumTrackVideo({ points, defaultDuration, error, loading }: { 
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
-    const bounds = Cartesian3.fromDegreesArray(gps.flatMap(point => [point.longitude, point.latitude]));
-    // Frame the actual track with a compact margin so the circuit fills the export.
-    const trackBounds = BoundingSphere.fromPoints(bounds);
-    viewer.camera.viewBoundingSphere(trackBounds, {
-      heading: 0,
-      pitch: CesiumMath.toRadians(-58),
-      range: Math.max(260, trackBounds.radius * 1.9),
+    // Start close to the circuit at the first MyChron GPS point, looking along the run.
+    viewer.camera.viewBoundingSphere(new BoundingSphere(firstPosition, 0), {
+      heading,
+      pitch: CesiumMath.toRadians(-55),
+      range: 450,
     });
     viewer.camera.lookAtTransform(Matrix4.IDENTITY);
     viewerRef.current = viewer;
