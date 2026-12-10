@@ -220,7 +220,7 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
     setSelectedVideo(video);
     setTitle(video.name.split('/').pop()?.replace(/\.mp4$/i, '') ?? video.name);
     setDescription('');
-    setPrivacy('private');
+    setPrivacy('unlisted');
   }
   async function submitUpload() {
     if (!selectedVideo) return;
