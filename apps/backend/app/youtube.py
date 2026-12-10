@@ -76,7 +76,7 @@ def _flow(state: str | None = None, code_verifier: str | None = None) -> Flow:
 
 def start_authorization() -> str:
     flow = _flow()
-    url, state = flow.authorization_url(access_type="offline", include_granted_scopes="true", prompt="consent")
+    url, state = flow.authorization_url(access_type="offline", prompt="consent")
     redis = redis_connection()
     redis.setex(OAUTH_STATE_KEY, OAUTH_STATE_TTL_SECONDS, state)
     if not flow.code_verifier:
