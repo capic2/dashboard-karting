@@ -114,6 +114,7 @@ services:
     environment: *karting-env
     volumes:
       - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
+      - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting:ro
       - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
     healthcheck: *worker-healthcheck
     logging: *karting-logging
