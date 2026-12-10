@@ -197,7 +197,7 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
   const [selectedVideo, setSelectedVideo] = useState<MediaVideo | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [privacy, setPrivacy] = useState('private');
+  const [privacy, setPrivacy] = useState('unlisted');
   const [sending, setSending] = useState(false);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const refresh = useCallback(async () => {
@@ -300,7 +300,7 @@ function App() {
   const [uploadSourceUrl, setUploadSourceUrl] = useState<string | null>(null);
   const [youtubeTitle, setYoutubeTitle] = useState('');
   const [youtubeDescription, setYoutubeDescription] = useState('');
-  const [youtubePrivacy, setYoutubePrivacy] = useState('private');
+  const [youtubePrivacy, setYoutubePrivacy] = useState('unlisted');
   const [loading, setLoading] = useState(true);
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
