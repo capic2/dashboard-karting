@@ -166,7 +166,7 @@ def upload_video(session_id: str) -> None:
         source = settings.output_root / session.output_path
         title = session.youtube_title or session.title
         description = session.youtube_description or ""
-        privacy = session.youtube_privacy or "private"
+        privacy = session.youtube_privacy or "unlisted"
         session.youtube_status = "uploading"
         session.youtube_error = None
         db.commit()
