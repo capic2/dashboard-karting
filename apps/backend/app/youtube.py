@@ -25,6 +25,9 @@ from .queueing import redis_connection
 SCOPES = ["https://www.googleapis.com/auth/youtube"]
 TOKEN_SETTING = "youtube_credentials"
 DOWNLOAD_COOKIES_SETTING = "youtube_download_cookies"
+OAUTH_STATE_KEY = "karting:youtube:oauth-state"
+OAUTH_CODE_VERIFIER_KEY = "karting:youtube:oauth-code-verifier"
+OAUTH_STATE_TTL_SECONDS = 900
 
 
 def youtube_video_id(value: str | None) -> str | None:
@@ -50,7 +53,7 @@ def _cipher() -> Fernet:
     return Fernet(key)
 
 
-def _flow(state: str | None = None) -> Flow:
+def _flow(state: str | None = None, code_verifier: str | None = None) -> Flow:
     if not settings.youtube_client_id or not settings.youtube_client_secret:
         raise HTTPException(status_code=503, detail="Configure YOUTUBE_CLIENT_ID et YOUTUBE_CLIENT_SECRET")
     flow = Flow.from_client_config(
@@ -66,6 +69,7 @@ def _flow(state: str | None = None) -> Flow:
         scopes=SCOPES,
         state=state,
         redirect_uri=settings.youtube_redirect_uri,
+        code_verifier=code_verifier,
     )
     return flow
 
@@ -73,16 +77,23 @@ def _flow(state: str | None = None) -> Flow:
 def start_authorization() -> str:
     flow = _flow()
     url, state = flow.authorization_url(access_type="offline", include_granted_scopes="true", prompt="consent")
-    redis_connection().setex("karting:youtube:oauth-state", 900, state)
+    redis = redis_connection()
+    redis.setex(OAUTH_STATE_KEY, OAUTH_STATE_TTL_SECONDS, state)
+    if not flow.code_verifier:
+        raise RuntimeError("Google OAuth PKCE code verifier was not generated")
+    redis.setex(OAUTH_CODE_VERIFIER_KEY, OAUTH_STATE_TTL_SECONDS, flow.code_verifier)
     return url
 
 
 def finish_authorization(callback_url: str, returned_state: str) -> None:
     redis: Redis = redis_connection()
-    expected_state = redis.get("karting:youtube:oauth-state")
+    expected_state = redis.get(OAUTH_STATE_KEY)
     if not expected_state or not secrets.compare_digest(expected_state.decode(), returned_state):
         raise HTTPException(status_code=400, detail="État OAuth invalide ou expiré")
-    flow = _flow(state=returned_state)
+    code_verifier = redis.get(OAUTH_CODE_VERIFIER_KEY)
+    if not code_verifier:
+        raise HTTPException(status_code=400, detail="Vérificateur OAuth PKCE manquant ou expiré")
+    flow = _flow(state=returned_state, code_verifier=code_verifier.decode())
     flow.fetch_token(authorization_response=callback_url)
     token = _cipher().encrypt(flow.credentials.to_json().encode()).decode()
     with SessionLocal() as db:
@@ -92,7 +103,7 @@ def finish_authorization(callback_url: str, returned_state: str) -> None:
         else:
             db.add(AppSetting(key=TOKEN_SETTING, value=token))
         db.commit()
-    redis.delete("karting:youtube:oauth-state")
+    redis.delete(OAUTH_STATE_KEY, OAUTH_CODE_VERIFIER_KEY)
 
 
 def get_credentials() -> Credentials:
