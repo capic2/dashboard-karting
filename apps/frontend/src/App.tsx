@@ -5,7 +5,7 @@ import {
   Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
   Trash2, SquarePlay, Zap, X,
 } from 'lucide-react';
-import { api, type AppVersion, type Candidates, type KartingSession, type MediaVideo, type OverlayWidget } from './api';
+import { api, type AppVersion, type KartingSession, type MediaVideo, type OverlayWidget } from './api';
 import { DEFAULT_OVERLAY_LAYOUT, OVERLAY_METRICS, YoutubeOverlayPreview } from './YoutubeOverlayPreview';
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
@@ -289,7 +289,6 @@ function App() {
   const [user, setUser] = useState<string | null>(null);
   const [sessions, setSessions] = useState<KartingSession[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [candidates, setCandidates] = useState<Candidates | null>(null);
   const [connected, setConnected] = useState(false);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
@@ -297,7 +296,6 @@ function App() {
   const [importBusy, setImportBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
   const cookieInput = useRef<HTMLInputElement>(null);
-  const [savingSources, setSavingSources] = useState(false);
   const [youtubeSourceUrl, setYoutubeSourceUrl] = useState('');
   const [overlayOffset, setOverlayOffset] = useState('0');
   const [layoutId, setLayoutId] = useState('layout_karting_1080.xml');
@@ -367,11 +365,10 @@ function App() {
 
   useEffect(() => {
     setActiveSessionTab('summary');
-    if (!selected) { setCandidates(null); return; }
+    if (!selected) return;
     let active = true;
     api.candidates(selected.id).then(async found => {
       if (!active) return;
-      setCandidates(found);
       if (!selected.osv_paths.length && found.osvs[0]) {
         const updated = await api.sources(selected.id, {
           video_path: selected.video_path,
@@ -430,13 +427,6 @@ function App() {
       setToast(`Run « ${created.title} » importé`);
     } catch (e) { setToast((e as Error).message); }
     finally { setImportBusy(false); }
-  }
-
-  async function saveSources(videoPath: string | null, osvPaths: string[], csvPath: string | null) {
-    if (!selected) return;
-    setSavingSources(true);
-    try { await api.sources(selected.id, { video_path: videoPath, osv_paths: osvPaths, csv_path: csvPath }); await load(); setToast('Fichiers de session enregistrés'); }
-    catch (e) { setToast((e as Error).message); } finally { setSavingSources(false); }
   }
 
   async function persistVideoOverlay(sourceUrl = youtubeSourceUrl.trim()) {
@@ -568,7 +558,7 @@ function App() {
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
               {stepYoutubeUrl
-                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
                 : <div className="video-empty"><Play size={28} /><b>Aucune vidéo YouTube disponible</b><span>Publie une vidéo depuis l’étape 1 pour préparer la session.</span></div>}
               <div className="video-meta"><span><Film size={13} /> Source YouTube · aperçu vidéo</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
               </div><div className="overlay-workspace-controls">
@@ -582,9 +572,10 @@ function App() {
                 <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
               </div>
               </div></div>
-              <div className="overlay-layout-editor">
-                <div className="overlay-layout-heading"><div><b>LAYOUT DE TÉLÉMÉTRIE</b><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
-                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer le layout'}</button>
+              <div className="overlay-layout-editor rounded-b-xl border-t border-[#292d27] bg-[#141612]">
+                <div className="overlay-layout-heading">
+                  <div><b>ÉTAPE 3 · OVERLAY DYNAMIQUE</b><span>Place les données MyChron sur l’image et vérifie leur synchronisation avec la vidéo.</span><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
+                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer l’overlay'}</button>
                 </div>
                 {layoutEditorOpen && <>
                 <div className="overlay-layout-heading">
@@ -615,14 +606,6 @@ function App() {
                 <button className="text-button" onClick={() => setOverlayLayout(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })))}>Réinitialiser le layout</button>
                 </>}
               </div>
-            </div>
-
-            <div className="panel source-panel"><div className="panel-heading compact"><div><div className="eyebrow">SOURCES DE DONNÉES</div><h2>Synchronisation <span>des fichiers</span></h2></div>{savingSources && <span className="saving"><LoaderCircle className="spin" size={13} /> Enregistrement</span>}</div>
-              {!candidates ? <div className="subtle">Chargement des fichiers de session…</div> : <div className="source-grid">
-                <label className="source-field"><span><Film size={14} /> VIDÉO MP4</span><select value={selected.video_path ?? ''} onChange={e => saveSources(e.target.value || null, selected.osv_paths, selected.csv_path)}><option value="">Sélectionner une vidéo</option>{candidates.videos.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <label className="source-field"><span><Activity size={14} /> CSV MYCHRON</span><select value={selected.csv_path ?? ''} onChange={e => saveSources(selected.video_path, selected.osv_paths, e.target.value || null)}><option value="">Sélectionner un export CSV</option>{candidates.csvs.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
-                <div className="sync-hint"><Link2 size={14} /><span>Le fichier OSV du dossier est associé automatiquement pour synchroniser le CSV MyChron.</span></div>
-              </div>}
             </div>
 
             <div className="action-grid">
