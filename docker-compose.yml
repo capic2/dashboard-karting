@@ -38,7 +38,7 @@ services:
     environment: *karting-env
     volumes:
       - ${KARTING_DATABASE_DIR:-/home/capic/docker-data/dashboard-karting/db}:/data
-      - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting:ro
+      - ${KARTING_MEDIA_HOST_DIR:?Set KARTING_MEDIA_HOST_DIR}:/media/karting
       - ${KARTING_OUTPUT_DIR:-/home/capic/docker-data/dashboard-karting/videos}:/outputs
     ports:
       - "${KARTING_BIND_IP:-192.168.1.106}:8002:8000"

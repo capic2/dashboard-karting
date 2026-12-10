@@ -199,6 +199,7 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy] = useState('private');
   const [sending, setSending] = useState(false);
+  const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     try { setVideos(await api.mediaVideos()); setVideosError(''); }
     catch (error) { setVideosError((error as Error).message); onToast((error as Error).message); }
@@ -229,6 +230,16 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
     } catch (error) { onToast((error as Error).message); }
     finally { setSending(false); }
   }
+  async function deleteLocalVideo(video: MediaVideo) {
+    if (!window.confirm(`Supprimer la copie locale de « ${video.name} » ? La vidéo publiée sur YouTube restera disponible.`)) return;
+    setDeletingPath(video.path);
+    try {
+      await api.deleteMediaVideo(video.path);
+      onToast('Copie locale supprimée');
+      await refresh();
+    } catch (error) { onToast((error as Error).message); }
+    finally { setDeletingPath(null); }
+  }
   const formatSize = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${(bytes / 1024 ** 2).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} Mo`;
   return <>
     <section className="panel grid gap-3 p-4">
@@ -247,7 +258,7 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
         <div className="min-w-0"><h3 className="m-0 truncate text-xs font-semibold text-[#e5e9df]" title={video.name}>{video.name}</h3><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-[#92988c]"><span>{formatSize(video.size)}</span><span>{new Date(video.modified_at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</span>{uploaded && <a className="text-[#c8f05a] hover:underline" href={`https://www.youtube.com/watch?v=${upload.video_id}`} target="_blank" rel="noreferrer">Voir sur YouTube ↗</a>}</div>
           {busy && <div className="mt-2 h-1 overflow-hidden rounded bg-[#302b28]"><i className="block h-full bg-[#f07a68] transition-all" style={{ width: `${Math.max(4, upload.progress)}%` }} /></div>}{upload?.status === 'failed' && <p className="mb-0 mt-1.5 break-words text-[9px] text-[#f18a7d]">{upload.error}</p>}
         </div>
-        <div className="max-[620px]:col-span-2 max-[620px]:justify-self-end">{uploaded ? <span className="inline-flex items-center gap-1.5 text-[10px] text-[#c8f05a]"><Check size={13} /> Publiée</span> : busy ? <span className="text-[10px] text-[#c5a58b]">{upload.status === 'queued' ? 'En attente' : `Envoi ${upload.progress}%`}</span> : <button className="secondary small" onClick={() => connected ? prepareUpload(video) : onConnect()}><SquarePlay size={13} /> {connected ? upload?.status === 'failed' ? 'Réessayer' : 'Envoyer sur YouTube' : 'Connecter YouTube'}</button>}</div>
+        <div className="max-[620px]:col-span-2 max-[620px]:justify-self-end">{uploaded ? <div className="flex items-center gap-2">{video.in_use ? <span className="text-[9px] text-[#92988c]">Utilisée par une session</span> : <button className="secondary small" onClick={() => void deleteLocalVideo(video)} disabled={deletingPath === video.path} title="Supprimer la copie locale"><Trash2 size={13} /> {deletingPath === video.path ? 'Suppression…' : 'Supprimer localement'}</button>}<span className="inline-flex items-center gap-1.5 text-[10px] text-[#c8f05a]"><Check size={13} /> Publiée</span></div> : busy ? <span className="text-[10px] text-[#c5a58b]">{upload.status === 'queued' ? 'En attente' : `Envoi ${upload.progress}%`}</span> : <button className="secondary small" onClick={() => connected ? prepareUpload(video) : onConnect()}><SquarePlay size={13} /> {connected ? upload?.status === 'failed' ? 'Réessayer' : 'Envoyer sur YouTube' : 'Connecter YouTube'}</button>}</div>
       </article>;
     })}</section> : <div className="panel grid min-h-56 place-items-center p-8 text-center"><div><Film size={27} className="mx-auto mb-3 text-[#8fab40]" /><h2 className="m-0 text-sm font-semibold text-[#e5e9df]">Aucun MP4 disponible</h2><p className="mb-0 mt-2 text-[10px] text-[#92988c]">Les vidéos du serveur média apparaîtront ici.</p></div></div>}
     </section>

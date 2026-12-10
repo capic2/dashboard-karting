@@ -36,6 +36,10 @@ class MediaYouTubeUploadRequest(YouTubeUploadRequest):
     path: str = Field(min_length=1, max_length=2048)
 
 
+class MediaVideoDeleteRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=2048)
+
+
 class RenderRequest(BaseModel):
     publish_to_youtube: bool = False
     title: str | None = Field(default=None, max_length=100)

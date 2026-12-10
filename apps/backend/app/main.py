@@ -26,7 +26,7 @@ from .database import Base, SessionLocal, engine, get_db
 from .media import VIDEO_SUFFIXES, mychron_metadata, relative_path, resolve_media_path, serialize_session
 from .models import KartingSession, MediaYoutubeUpload
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
+from .schemas import LoginRequest, MediaVideoDeleteRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import finish_authorization, is_connected, save_download_cookies, start_authorization
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
@@ -178,6 +178,7 @@ def list_sessions(_user: str = AuthUser, db: Session = Depends(get_db)):
 def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
     root = settings.media_root.resolve()
     uploads = db.scalars(select(MediaYoutubeUpload).order_by(MediaYoutubeUpload.created_at.desc())).all()
+    referenced_video_paths = set(db.scalars(select(KartingSession.video_path).where(KartingSession.video_path.is_not(None))))
     latest_upload = {}
     for upload in uploads:
         latest_upload.setdefault(upload.source_path, upload)
@@ -198,6 +199,7 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
                     "name": relative,
                     "size": stat.st_size,
                     "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                    "in_use": relative in referenced_video_paths,
                     "upload": {
                         "status": upload.status,
                         "progress": upload.progress,
@@ -206,6 +208,46 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
                     } if upload else None,
                 })
     return sorted(videos, key=lambda video: video["modified_at"], reverse=True)
+
+
+@app.delete("/api/media/videos", status_code=204)
+def delete_uploaded_media_video(payload: MediaVideoDeleteRequest, _user: str = AuthUser, db: Session = Depends(get_db)):
+    root = settings.media_root.resolve()
+    candidate = root / payload.path
+    if candidate.is_symlink():
+        raise HTTPException(status_code=400, detail="Les liens symboliques ne peuvent pas être supprimés ici")
+    try:
+        source = resolve_media_path(payload.path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not source or source.suffix.lower() != ".mp4":
+        raise HTTPException(status_code=400, detail="Sélectionnez un fichier MP4 du serveur média")
+
+    active_upload = db.scalars(select(MediaYoutubeUpload).where(
+        MediaYoutubeUpload.source_path == payload.path,
+        MediaYoutubeUpload.status.in_(["queued", "uploading"]),
+    )).first()
+    if active_upload:
+        raise HTTPException(status_code=409, detail="Attendez la fin de l’envoi YouTube avant de supprimer cette vidéo")
+
+    completed_upload = db.scalars(select(MediaYoutubeUpload).where(
+        MediaYoutubeUpload.source_path == payload.path,
+        MediaYoutubeUpload.status == "uploaded",
+        MediaYoutubeUpload.youtube_video_id.is_not(None),
+    ).order_by(MediaYoutubeUpload.created_at.desc())).first()
+    if not completed_upload:
+        raise HTTPException(status_code=409, detail="Cette vidéo doit être publiée sur YouTube avant sa suppression")
+
+    session = db.scalars(select(KartingSession).where(KartingSession.video_path == payload.path).limit(1)).first()
+    if session:
+        raise HTTPException(status_code=409, detail="Cette vidéo est utilisée par une session. Remplacez sa source avant de la supprimer")
+
+    try:
+        source.unlink()
+    except OSError as exc:
+        logger.exception("Could not delete uploaded media file %s", payload.path)
+        raise HTTPException(status_code=500, detail="Impossible de supprimer le fichier local") from exc
+    return Response(status_code=204)
 
 
 @app.post("/api/media/youtube-uploads")
