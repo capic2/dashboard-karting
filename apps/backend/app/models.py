@@ -40,7 +40,7 @@ class KartingSession(Base):
     youtube_error: Mapped[str | None] = mapped_column(String(1000))
     youtube_title: Mapped[str | None] = mapped_column(String(255))
     youtube_description: Mapped[str | None] = mapped_column(Text)
-    youtube_privacy: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
+    youtube_privacy: Mapped[str] = mapped_column(String(16), nullable=False, default="unlisted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False
@@ -61,7 +61,7 @@ class MediaYoutubeUpload(Base):
     source_path: Mapped[str] = mapped_column(String(2048), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    privacy: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
+    privacy: Mapped[str] = mapped_column(String(16), nullable=False, default="unlisted")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     youtube_video_id: Mapped[str | None] = mapped_column(String(64))

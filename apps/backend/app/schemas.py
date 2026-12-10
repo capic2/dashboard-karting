@@ -29,7 +29,7 @@ class VideoOverlayUpdate(BaseModel):
 class YouTubeUploadRequest(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=5000)
-    privacy: str = Field(default="private", pattern="^(private|unlisted|public)$")
+    privacy: str = Field(default="unlisted", pattern="^(private|unlisted|public)$")
 
 
 class MediaYouTubeUploadRequest(YouTubeUploadRequest):
@@ -44,4 +44,4 @@ class RenderRequest(BaseModel):
     publish_to_youtube: bool = False
     title: str | None = Field(default=None, max_length=100)
     description: str = Field(default="", max_length=5000)
-    privacy: str = Field(default="private", pattern="^(private|unlisted|public)$")
+    privacy: str = Field(default="unlisted", pattern="^(private|unlisted|public)$")
