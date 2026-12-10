@@ -190,21 +190,22 @@ function SessionSummary({ session, telemetryPoints, connected }: { session: Kart
   </section>;
 }
 
-function MediaWorkflow({ connected, onConnect, onToast }: { connected: boolean; onConnect: () => void; onToast: (message: string) => void }) {
+function MediaWorkflow({ connected, onConnect, onToast, children }: { connected: boolean; onConnect: () => void; onToast: (message: string) => void; children: React.ReactNode }) {
   const [videos, setVideos] = useState<MediaVideo[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(true);
+  const [videosError, setVideosError] = useState('');
   const [selectedVideo, setSelectedVideo] = useState<MediaVideo | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy] = useState('private');
   const [sending, setSending] = useState(false);
   const refresh = useCallback(async () => {
-    try { setVideos(await api.mediaVideos()); }
-    catch (error) { onToast((error as Error).message); }
+    try { setVideos(await api.mediaVideos()); setVideosError(''); }
+    catch (error) { setVideosError((error as Error).message); onToast((error as Error).message); }
     finally { setLoadingVideos(false); }
   }, [onToast]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const allUploaded = videos.length > 0 && videos.every(video => video.upload?.status === 'uploaded');
+  const allUploaded = !loadingVideos && !videosError && videos.every(video => video.upload?.status === 'uploaded');
   const activeUploads = videos.filter(video => video.upload && ['queued', 'uploading'].includes(video.upload.status)).length;
   useEffect(() => {
     if (!activeUploads) return;
@@ -230,13 +231,14 @@ function MediaWorkflow({ connected, onConnect, onToast }: { connected: boolean; 
   }
   const formatSize = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${(bytes / 1024 ** 2).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} Mo`;
   return <>
-    <section className="page-heading"><div><div className="eyebrow">WORKFLOW MÉDIA</div><h1>Vidéos <span>MP4.</span></h1><p>Parcours les fichiers disponibles et publie-les dans la playlist Karting.</p></div><button className="secondary" onClick={() => void refresh()}><RefreshCw size={15} /> Actualiser</button></section>
+    <section className="panel grid gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="eyebrow">ÉTAPE 1 · PUBLICATION YOUTUBE</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Vidéos MP4 disponibles</h2><p className="mb-0 mt-1 text-[10px] text-[#92988c]">Chaque vidéo envoyée est ajoutée à la playlist « Karting ».</p></div><button className="secondary small" onClick={() => void refresh()}><RefreshCw size={14} /> Actualiser</button></div>
     <section className="mb-5 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-xl border border-[#3e4930] bg-[#191d15] p-4" aria-label="Étapes du workflow média">
       <span className="grid size-9 place-items-center rounded-full bg-[#c8f05a] font-mono text-sm font-bold text-[#18210e]">1</span>
-      <div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 1</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Vidéos MP4 et publication YouTube</h2><p className="m-0 mt-1 text-[10px] text-[#92988c]">{videos.length} vidéo{videos.length === 1 ? '' : 's'} disponible{videos.length === 1 ? '' : 's'} · playlist « Karting »{activeUploads ? ` · ${activeUploads} envoi${activeUploads === 1 ? '' : 's'} en cours` : ''}</p></div>
-      <span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${allUploaded ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#a6ac9c]'}`}>{allUploaded ? 'TERMINÉE' : 'EN COURS'}</span>
+      <div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 1</div><p className="m-0 mt-1 text-[10px] text-[#92988c]">{videos.length} vidéo{videos.length === 1 ? '' : 's'} disponible{videos.length === 1 ? '' : 's'}{activeUploads ? ` · ${activeUploads} envoi${activeUploads === 1 ? '' : 's'} en cours` : ''}</p></div>
+      <span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${allUploaded ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#a6ac9c]'}`}>{loadingVideos ? 'CHARGEMENT' : allUploaded ? 'TERMINÉE' : 'EN COURS'}</span>
     </section>
-    {loadingVideos ? <div className="panel grid min-h-40 place-items-center text-xs text-[#92988c]"><LoaderCircle className="spin" /> Chargement des MP4…</div> : videos.length ? <section className="grid gap-2.5" aria-label="Vidéos MP4 disponibles">{videos.map(video => {
+    {loadingVideos ? <div className="panel grid min-h-40 place-items-center text-xs text-[#92988c]"><LoaderCircle className="spin" /> Chargement des MP4…</div> : videosError ? <div className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-[#f18a7d]" role="alert"><span>Impossible de charger les vidéos MP4.</span><button className="secondary small" onClick={() => void refresh()}>Réessayer</button></div> : videos.length ? <section className="grid gap-2.5" aria-label="Vidéos MP4 disponibles">{videos.map(video => {
       const upload = video.upload;
       const uploaded = upload?.status === 'uploaded';
       const busy = upload && ['queued', 'uploading'].includes(upload.status);
@@ -248,6 +250,11 @@ function MediaWorkflow({ connected, onConnect, onToast }: { connected: boolean; 
         <div className="max-[620px]:col-span-2 max-[620px]:justify-self-end">{uploaded ? <span className="inline-flex items-center gap-1.5 text-[10px] text-[#c8f05a]"><Check size={13} /> Publiée</span> : busy ? <span className="text-[10px] text-[#c5a58b]">{upload.status === 'queued' ? 'En attente' : `Envoi ${upload.progress}%`}</span> : <button className="secondary small" onClick={() => connected ? prepareUpload(video) : onConnect()}><SquarePlay size={13} /> {connected ? upload?.status === 'failed' ? 'Réessayer' : 'Envoyer sur YouTube' : 'Connecter YouTube'}</button>}</div>
       </article>;
     })}</section> : <div className="panel grid min-h-56 place-items-center p-8 text-center"><div><Film size={27} className="mx-auto mb-3 text-[#8fab40]" /><h2 className="m-0 text-sm font-semibold text-[#e5e9df]">Aucun MP4 disponible</h2><p className="mb-0 mt-2 text-[10px] text-[#92988c]">Les vidéos du serveur média apparaîtront ici.</p></div></div>}
+    </section>
+    <section className={`grid gap-3 rounded-xl border p-4 ${allUploaded ? 'border-[#3e4930] bg-[#191d15]' : 'border-[#2a2e29] bg-[#141612]'}`} aria-label="Étape 2 du workflow média" aria-live="polite">
+      <div className="flex items-center justify-between gap-3"><div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 2</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Préparer la vidéo de session</h2></div><span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${allUploaded ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#92988c]'}`}>{allUploaded ? 'DISPONIBLE' : 'VERROUILLÉE'}</span></div>
+      {allUploaded ? children : <p className="m-0 text-[10px] text-[#92988c]">Publie toutes les vidéos MP4 disponibles pour continuer.</p>}
+    </section>
     {selectedVideo && <div className="modal-backdrop" onClick={() => !sending && setSelectedVideo(null)}><div className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="media-upload-title" onClick={event => event.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedVideo(null)} disabled={sending}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PLAYLIST KARTING</div><h2 id="media-upload-title">Publier cette vidéo</h2><p className="modal-sub">{selectedVideo.name} sera envoyée sur la chaîne connectée et ajoutée à la playlist « Karting ».</p><label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} /></label><label>Description<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} maxLength={5000} placeholder="Description de la vidéo…" /></label><label>Visibilité<select value={privacy} onChange={event => setPrivacy(event.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setSelectedVideo(null)} disabled={sending}>Annuler</button><button className="primary" onClick={() => void submitUpload()} disabled={sending || !title.trim()}>{sending ? <LoaderCircle className="spin" size={14} /> : <Upload size={15} />} Mettre en file d’envoi</button></div></div></div>}
   </>;
 }
@@ -276,7 +283,6 @@ function App() {
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [savingOverlay, setSavingOverlay] = useState(false);
-  const [activePage, setActivePage] = useState<'sessions' | 'media'>('sessions');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [youtubeTitle, setYoutubeTitle] = useState('');
   const [youtubeDescription, setYoutubeDescription] = useState('');
@@ -480,8 +486,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
-      <button className={`nav-item ${activePage === 'sessions' ? 'active' : ''}`} onClick={() => setActivePage('sessions')}><Activity size={17} /> Sessions <span className="nav-count">{sessions.length}</span></button>
-      <button className={`nav-item ${activePage === 'media' ? 'active' : ''}`} onClick={() => setActivePage('media')}><Film size={17} /> Media</button>
+      <button className="nav-item active"><Activity size={17} /> Sessions <span className="nav-count">{sessions.length}</span></button>
       <div className="sidebar-spacer" />
       <div className="integrations">
         <div className="integration-head"><span>INTÉGRATIONS</span><Settings2 size={14} /></div>
@@ -492,9 +497,8 @@ function App() {
     </aside>
 
     <main className="main-area min-w-0 flex-1">
-      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>{activePage === 'media' ? 'MEDIA' : 'SESSIONS'}</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
+      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       <div className="content-wrap">
-        {activePage === 'media' ? <MediaWorkflow connected={connected} onConnect={connectYoutube} onToast={setToast} /> : <>
         <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
           <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
@@ -529,6 +533,8 @@ function App() {
               <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
               <SessionSummary session={selected} telemetryPoints={telemetryPoints} connected={connected} />
             </div> : <div id="session-panel-video" role="tabpanel" aria-labelledby="session-tab-video" className="grid min-w-0 gap-3">
+            <MediaWorkflow connected={connected} onConnect={connectYoutube} onToast={setToast}>
+            <div className="grid min-w-0 gap-3">
             <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
@@ -604,11 +610,12 @@ function App() {
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
               </div>
             </div>
+            </div>
+            </MediaWorkflow>
             </div>}
           </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Importe le CSV MyChron du run pour commencer.</p><button className="primary" onClick={() => csvInput.current?.click()}><Upload size={15} /> Importer un CSV</button></div>}
         </section>
-        </>}
-        <footer className="page-footer"><span>GRIDLINE <i>·</i> {activePage === 'media' ? 'MEDIA WORKFLOW' : 'SESSION CONTROL'}</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
+        <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>
     </main>
     {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{youtubeSourceUrl.trim() ? 'Exporter et publier' : selected.render_status === 'completed' ? 'Préparer l’envoi' : 'Exporter et publier'}</h2><p className="modal-sub">{youtubeSourceUrl.trim() ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> {youtubeSourceUrl.trim() ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
