@@ -99,13 +99,14 @@ function metricValue(values: Record<string, number | string>, metricId: string, 
 
 interface DragState { id: string; pointerId: number; mode: 'move' | 'resize'; startX: number; startY: number; x: number; y: number; width: number; height: number; canvasWidth: number; canvasHeight: number }
 
-export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, onLayoutChange, onTelemetryValues }: {
+export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, showOverlay = true, onLayoutChange, onTelemetryValues }: {
   url?: string;
   videoSrc?: string;
   points: TelemetryPoint[];
   offsetSeconds: number;
   layout: OverlayWidget[];
   editable?: boolean;
+  showOverlay?: boolean;
   onLayoutChange?: (layout: OverlayWidget[]) => void;
   onTelemetryValues?: (values: Record<string, number | string>, videoSeconds: number) => void;
 }) {
@@ -145,7 +146,7 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
   if (!id && !videoSrc) return <div className="video-empty"><b>URL YouTube invalide</b><span>Colle le lien complet d’une vidéo publique, non répertoriée ou accessible avec tes cookies.</span></div>;
   return <div className={`youtube-overlay-preview ${editable ? 'layout-editing' : ''}`}>
     {id ? <div ref={host} className="youtube-iframe-host" /> : <video ref={localVideo} className="youtube-local-video" controls preload="metadata" src={videoSrc} onTimeUpdate={event => setVideoSeconds(event.currentTarget.currentTime)} onSeeked={event => setVideoSeconds(event.currentTarget.currentTime)} />}
-    {layout.filter(widget => widget.visible).map(widget => {
+    {(showOverlay || editable) && layout.filter(widget => widget.visible).map(widget => {
       const metric = OVERLAY_METRICS.find(item => item.id === widget.metric);
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
