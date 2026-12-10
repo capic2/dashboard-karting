@@ -190,7 +190,7 @@ function SessionSummary({ session, telemetryPoints, connected }: { session: Kart
   </section>;
 }
 
-function MediaWorkflow({ connected, onConnect, onToast, children }: { connected: boolean; onConnect: () => void; onToast: (message: string) => void; children: React.ReactNode }) {
+function MediaWorkflow({ connected, onConnect, onToast, children }: { connected: boolean; onConnect: () => void; onToast: (message: string) => void; children: (youtubeUrl: string | null) => React.ReactNode }) {
   const [videos, setVideos] = useState<MediaVideo[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(true);
   const [videosError, setVideosError] = useState('');
@@ -206,7 +206,9 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
     finally { setLoadingVideos(false); }
   }, [onToast]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const allUploaded = !loadingVideos && !videosError && videos.every(video => video.upload?.status === 'uploaded');
+  const uploadedVideos = videos.filter(video => video.upload?.status === 'uploaded' && video.upload.video_id);
+  const preferredVideo = uploadedVideos.find(video => /(^|[^a-z])face([^a-z]|$)/i.test(video.name)) ?? uploadedVideos[0];
+  const mediaYoutubeUrl = preferredVideo?.upload?.video_id ? `https://www.youtube.com/watch?v=${preferredVideo.upload.video_id}` : null;
   const activeUploads = videos.filter(video => video.upload && ['queued', 'uploading'].includes(video.upload.status)).length;
   useEffect(() => {
     if (!activeUploads) return;
@@ -247,7 +249,7 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
     <section className="mb-5 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-xl border border-[#3e4930] bg-[#191d15] p-4" aria-label="Étapes du workflow média">
       <span className="grid size-9 place-items-center rounded-full bg-[#c8f05a] font-mono text-sm font-bold text-[#18210e]">1</span>
       <div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 1</div><p className="m-0 mt-1 text-[10px] text-[#92988c]">{videos.length} vidéo{videos.length === 1 ? '' : 's'} disponible{videos.length === 1 ? '' : 's'}{activeUploads ? ` · ${activeUploads} envoi${activeUploads === 1 ? '' : 's'} en cours` : ''}</p></div>
-      <span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${allUploaded ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#a6ac9c]'}`}>{loadingVideos ? 'CHARGEMENT' : allUploaded ? 'TERMINÉE' : 'EN COURS'}</span>
+      <span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${uploadedVideos.length ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#a6ac9c]'}`}>{loadingVideos ? 'CHARGEMENT' : uploadedVideos.length ? `${uploadedVideos.length} PUBLIÉE${uploadedVideos.length > 1 ? 'S' : ''}` : 'EN COURS'}</span>
     </section>
     {loadingVideos ? <div className="panel grid min-h-40 place-items-center text-xs text-[#92988c]"><LoaderCircle className="spin" /> Chargement des MP4…</div> : videosError ? <div className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-[#f18a7d]" role="alert"><span>Impossible de charger les vidéos MP4.</span><button className="secondary small" onClick={() => void refresh()}>Réessayer</button></div> : videos.length ? <section className="grid gap-2.5" aria-label="Vidéos MP4 disponibles">{videos.map(video => {
       const upload = video.upload;
@@ -262,9 +264,9 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
       </article>;
     })}</section> : <div className="panel grid min-h-56 place-items-center p-8 text-center"><div><Film size={27} className="mx-auto mb-3 text-[#8fab40]" /><h2 className="m-0 text-sm font-semibold text-[#e5e9df]">Aucun MP4 disponible</h2><p className="mb-0 mt-2 text-[10px] text-[#92988c]">Les vidéos du serveur média apparaîtront ici.</p></div></div>}
     </section>
-    <section className={`grid gap-3 rounded-xl border p-4 ${allUploaded ? 'border-[#3e4930] bg-[#191d15]' : 'border-[#2a2e29] bg-[#141612]'}`} aria-label="Étape 2 du workflow média" aria-live="polite">
-      <div className="flex items-center justify-between gap-3"><div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 2</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Préparer la vidéo de session</h2></div><span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${allUploaded ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#92988c]'}`}>{allUploaded ? 'DISPONIBLE' : 'VERROUILLÉE'}</span></div>
-      {allUploaded ? children : <p className="m-0 text-[10px] text-[#92988c]">Publie toutes les vidéos MP4 disponibles pour continuer.</p>}
+    <section className={`grid gap-3 rounded-xl border p-4 ${mediaYoutubeUrl ? 'border-[#3e4930] bg-[#191d15]' : 'border-[#2a2e29] bg-[#141612]'}`} aria-label="Étape 2 du workflow média" aria-live="polite">
+      <div className="flex items-center justify-between gap-3"><div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 2</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Préparer la vidéo de session</h2></div><span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${mediaYoutubeUrl ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#92988c]'}`}>{mediaYoutubeUrl ? 'DISPONIBLE' : 'VERROUILLÉE'}</span></div>
+      {mediaYoutubeUrl ? children(mediaYoutubeUrl) : <p className="m-0 text-[10px] text-[#92988c]">Publie au moins une vidéo MP4 sur YouTube pour continuer.</p>}
     </section>
     {selectedVideo && <div className="modal-backdrop" onClick={() => !sending && setSelectedVideo(null)}><div className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="media-upload-title" onClick={event => event.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedVideo(null)} disabled={sending}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PLAYLIST KARTING</div><h2 id="media-upload-title">Publier cette vidéo</h2><p className="modal-sub">{selectedVideo.name} sera envoyée sur la chaîne connectée et ajoutée à la playlist « Karting ».</p><label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} /></label><label>Description<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} maxLength={5000} placeholder="Description de la vidéo…" /></label><label>Visibilité<select value={privacy} onChange={event => setPrivacy(event.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setSelectedVideo(null)} disabled={sending}>Annuler</button><button className="primary" onClick={() => void submitUpload()} disabled={sending || !title.trim()}>{sending ? <LoaderCircle className="spin" size={14} /> : <Upload size={15} />} Mettre en file d’envoi</button></div></div></div>}
   </>;
@@ -295,6 +297,7 @@ function App() {
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [savingOverlay, setSavingOverlay] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadSourceUrl, setUploadSourceUrl] = useState<string | null>(null);
   const [youtubeTitle, setYoutubeTitle] = useState('');
   const [youtubeDescription, setYoutubeDescription] = useState('');
   const [youtubePrivacy, setYoutubePrivacy] = useState('private');
@@ -423,10 +426,10 @@ function App() {
     catch (e) { setToast((e as Error).message); } finally { setSavingSources(false); }
   }
 
-  async function persistVideoOverlay() {
+  async function persistVideoOverlay(sourceUrl = youtubeSourceUrl.trim()) {
     if (!selected) return;
     const updated = await api.videoOverlay(selected.id, {
-      youtube_source_url: youtubeSourceUrl.trim() || null,
+      youtube_source_url: sourceUrl || null,
       layout_id: layoutId,
       overlay_layout: overlayLayout,
       gpx_offset_seconds: Number(overlayOffset) || 0,
@@ -435,9 +438,9 @@ function App() {
     return updated;
   }
 
-  async function saveVideoOverlay() {
+  async function saveVideoOverlay(sourceUrl = youtubeSourceUrl.trim()) {
     setSavingOverlay(true);
-    try { await persistVideoOverlay(); setToast('Source YouTube et layout enregistrés'); }
+    try { await persistVideoOverlay(sourceUrl); setToast('Source YouTube et layout enregistrés'); }
     catch (error) { setToast((error as Error).message); }
     finally { setSavingOverlay(false); }
   }
@@ -454,9 +457,9 @@ function App() {
     finally { setDeletingId(null); }
   }
 
-  async function render() {
+  async function render(sourceUrl = youtubeSourceUrl.trim()) {
     if (!selected) return;
-    try { await persistVideoOverlay(); await api.render(selected.id, { publish_to_youtube: false }); await load(); setToast('Rendu ajouté à la file'); }
+    try { await persistVideoOverlay(sourceUrl); await api.render(selected.id, { publish_to_youtube: false }); await load(); setToast('Rendu ajouté à la file'); }
     catch (e) { setToast((e as Error).message); }
   }
 
@@ -473,11 +476,11 @@ function App() {
     catch (error) { setToast((error as Error).message); }
   }
 
-  async function upload() {
+  async function upload(sourceUrl: string | null = youtubeSourceUrl.trim()) {
     if (!selected) return;
     try {
-      if (youtubeSourceUrl.trim()) {
-        await persistVideoOverlay();
+      if (sourceUrl) {
+        await persistVideoOverlay(sourceUrl);
         await api.render(selected.id, { publish_to_youtube: true, title: youtubeTitle, description: youtubeDescription, privacy: youtubePrivacy });
         setToast('Export composé puis publication YouTube ajoutés à la file');
       } else {
@@ -544,23 +547,25 @@ function App() {
               <RunDetails key={selected.id} session={selected} onSaved={updated => { setSessions(rows => rows.map(row => row.id === updated.id ? updated : row)); setToast('Date, heure et circuit enregistrés'); }} onError={message => setToast(message)} />
               <SessionSummary session={selected} telemetryPoints={telemetryPoints} connected={connected} />
             </div> : <div id="session-panel-video" role="tabpanel" aria-labelledby="session-tab-video" className="grid min-w-0 gap-3">
-            <MediaWorkflow connected={connected} onConnect={connectYoutube} onToast={setToast}>
+            <MediaWorkflow connected={connected} onConnect={connectYoutube} onToast={setToast}>{mediaYoutubeUrl => {
+            const stepYoutubeUrl = mediaYoutubeUrl || youtubeSourceUrl.trim();
+            return <>
             <div className="grid min-w-0 gap-3">
             <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
-              {youtubeSourceUrl.trim() || selected.video_url
-                ? <YoutubeOverlayPreview key={selected.id} url={youtubeSourceUrl.trim() || undefined} videoSrc={youtubeSourceUrl.trim() ? undefined : selected.video_url ?? undefined} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
-                : <div className="video-empty"><Play size={28} /><b>Aucune vidéo associée</b><span>Colle une URL YouTube ou choisis un fichier vidéo dans les sources.</span></div>}
-              <div className="video-meta"><span><Film size={13} /> {youtubeSourceUrl.trim() ? 'Source YouTube · aperçu synchronisé MyChron' : selected.video_path?.split('/').pop() ?? 'Vidéo manquante'}</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
+              {stepYoutubeUrl
+                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                : <div className="video-empty"><Play size={28} /><b>Aucune vidéo YouTube disponible</b><span>Publie une vidéo depuis l’étape 1 pour préparer la session.</span></div>}
+              <div className="video-meta"><span><Film size={13} /> Source YouTube · aperçu synchronisé MyChron</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
               </div><div className="overlay-workspace-controls">
-              {(youtubeSourceUrl.trim() || selected.video_url) && <div className="overlay-live-readouts" aria-label="Télémétrie synchronisée">
+              {stepYoutubeUrl && <div className="overlay-live-readouts" aria-label="Télémétrie synchronisée">
                 {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
               </div>}
               <div className="overlay-config">
-                <label><span>URL DE LA VIDÉO YOUTUBE</span><input value={youtubeSourceUrl} onChange={event => setYoutubeSourceUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" /></label>
+                <label><span>URL DE LA VIDÉO YOUTUBE · {mediaYoutubeUrl ? 'CHOISIE AUTOMATIQUEMENT' : 'SOURCE MANUELLE'}</span><input value={mediaYoutubeUrl || youtubeSourceUrl} onChange={event => setYoutubeSourceUrl(event.target.value)} readOnly={Boolean(mediaYoutubeUrl)} placeholder="https://www.youtube.com/watch?v=…" /></label>
                 <label><span>DÉCALAGE DE SYNCHRO (S)</span><input type="number" step="0.1" value={overlayOffset} onChange={event => setOverlayOffset(event.target.value)} /></label>
-                <button className="secondary small" onClick={saveVideoOverlay} disabled={savingOverlay}>{savingOverlay ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
+                <button className="secondary small" onClick={() => saveVideoOverlay(stepYoutubeUrl)} disabled={savingOverlay}>{savingOverlay ? 'Enregistrement…' : 'Enregistrer la configuration'}</button>
                 <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
               </div>
               </div></div>
@@ -610,26 +615,27 @@ function App() {
             <div className="action-grid">
               <div className="panel render-card"><div className="action-icon lime"><Gauge size={18} /></div><div className="action-copy"><div className="eyebrow">INCRUSTATION KARTING</div><h3>Créer la vidéo embarquée</h3><p>Vitesse, tours, régime moteur et données disponibles du MyChron.</p></div>
                 {['queued', 'processing'].includes(selected.render_status) ? <div className="job-state"><div className="job-line"><span>{selected.render_message || 'Rendu en cours'}</span><strong>{selected.render_progress}%</strong></div><div className="progress"><i style={{ width: `${Math.max(4, selected.render_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelRender(selected.id).then(load)}>Annuler le rendu</button></div>
-                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => setUploadOpen(true)} disabled={!connected}><SquarePlay size={14} /> Envoyer sur YouTube</button></div>
-                    : <button className="primary action-button" onClick={youtubeSourceUrl.trim() && connected ? () => setUploadOpen(true) : render} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer l’export' : youtubeSourceUrl.trim() && connected ? 'Exporter et publier sur YouTube' : 'Générer le rendu'} <ArrowRightIcon /></button>}
+                  : selected.render_status === 'completed' && selected.output_url ? <div className="render-ready"><span className="status-ok"><Check size={13} /> PRÊT</span><a className="secondary small" href={selected.output_url} download><ArrowDownToLine size={14} /> Télécharger</a><button className="primary small" onClick={() => { setUploadSourceUrl(null); setUploadOpen(true); }} disabled={!connected}><SquarePlay size={14} /> Envoyer sur YouTube</button></div>
+                    : <button className="primary action-button" onClick={stepYoutubeUrl && connected ? () => { setUploadSourceUrl(stepYoutubeUrl); setUploadOpen(true); } : () => render(stepYoutubeUrl)} disabled={!selected.ready_to_render || ['queued', 'processing'].includes(selected.render_status)}><Clapperboard size={16} /> {selected.render_status === 'failed' ? 'Relancer l’export' : stepYoutubeUrl && connected ? 'Exporter et publier sur YouTube' : 'Générer le rendu'} <ArrowRightIcon /></button>}
                 {selected.render_status === 'failed' && <div className="inline-error">{selected.render_message}</div>}
               </div>
               <div className="panel youtube-card"><div className="action-icon red"><SquarePlay size={18} /></div><div className="action-copy"><div className="eyebrow">PUBLICATION</div><h3>Chaîne YouTube</h3><p>{connected ? 'La même chaîne que le dashboard parapente.' : 'Autorise ta chaîne pour envoyer les rendus.'}</p></div>
                 {selected.youtube_status === 'uploading' || selected.youtube_status === 'queued' ? <div className="job-state"><div className="job-line"><span>{selected.youtube_status === 'queued' && selected.youtube_source_url && ['queued', 'processing'].includes(selected.render_status) ? 'Export vidéo avant publication' : selected.youtube_status === 'queued' ? 'En attente d’envoi' : 'Envoi en cours'}</span><strong>{selected.youtube_progress}%</strong></div><div className="progress red-progress"><i style={{ width: `${Math.max(4, selected.youtube_progress)}%` }} /></div><button className="text-button danger" onClick={() => api.cancelUpload(selected.id).then(load)}>Annuler l’envoi</button></div>
                   : selected.youtube_status === 'uploaded' && selected.youtube_video_id ? <div className="render-ready"><span className="status-ok"><Check size={13} /> EN LIGNE</span><a className="secondary small" href={`https://www.youtube.com/watch?v=${selected.youtube_video_id}`} target="_blank" rel="noreferrer">Voir la vidéo ↗</a></div>
-                    : <button className="secondary action-button" onClick={connected ? () => setUploadOpen(true) : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><SquarePlay size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
+                    : <button className="secondary action-button" onClick={connected ? () => { setUploadSourceUrl(null); setUploadOpen(true); } : connectYoutube} disabled={connected && selected.render_status !== 'completed'}><SquarePlay size={16} /> {connected ? 'Préparer la publication' : 'Connecter YouTube'} <ArrowRightIcon /></button>}
                 {selected.youtube_status === 'failed' && <div className="inline-error">{selected.youtube_error}</div>}
               </div>
             </div>
             </div>
-            </MediaWorkflow>
+            </>;
+            }}</MediaWorkflow>
             </div>}
           </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Importe le CSV MyChron du run pour commencer.</p><button className="primary" onClick={() => csvInput.current?.click()}><Upload size={15} /> Importer un CSV</button></div>}
         </section>
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
       </div>
     </main>
-    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{youtubeSourceUrl.trim() ? 'Exporter et publier' : selected.render_status === 'completed' ? 'Préparer l’envoi' : 'Exporter et publier'}</h2><p className="modal-sub">{youtubeSourceUrl.trim() ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={upload}><Upload size={15} /> {youtubeSourceUrl.trim() ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
+    {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{uploadSourceUrl ? 'Exporter et publier' : 'Préparer l’envoi'}</h2><p className="modal-sub">{uploadSourceUrl ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={() => upload(uploadSourceUrl)}><Upload size={15} /> {uploadSourceUrl ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
     {appVersion && <VersionBadge appVersion={appVersion} />}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast}<span>×</span></button>}
   </div>;
