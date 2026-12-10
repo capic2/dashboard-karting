@@ -557,7 +557,7 @@ function App() {
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
               {stepYoutubeUrl
-                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay={layoutEditorOpen} onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
                 : <div className="video-empty"><Play size={28} /><b>Aucune vidéo YouTube disponible</b><span>Publie une vidéo depuis l’étape 1 pour préparer la session.</span></div>}
               <div className="video-meta"><span><Film size={13} /> Source YouTube · aperçu vidéo</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
               </div><div className="overlay-workspace-controls">
@@ -571,9 +571,10 @@ function App() {
                 <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
               </div>
               </div></div>
-              <div className="overlay-layout-editor">
-                <div className="overlay-layout-heading"><div><b>LAYOUT DE TÉLÉMÉTRIE</b><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
-                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer le layout'}</button>
+              <div className="overlay-layout-editor rounded-b-xl border-t border-[#292d27] bg-[#141612]">
+                <div className="overlay-layout-heading">
+                  <div><b>ÉTAPE 3 · OVERLAY DYNAMIQUE</b><span>Place les données MyChron sur l’image et vérifie leur synchronisation avec la vidéo.</span><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
+                  <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer l’overlay'}</button>
                 </div>
                 {layoutEditorOpen && <>
                 <div className="overlay-layout-heading">
