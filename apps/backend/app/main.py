@@ -213,7 +213,7 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
                     } if upload else None,
                 })
     for upload in latest_upload.values():
-        if upload.source_path in local_paths or upload.status != "uploaded" or not upload.youtube_video_id:
+        if upload.source_path in local_paths or upload.status not in {"uploaded", "failed"} or not upload.youtube_video_id:
             continue
         created_at = upload.created_at
         if created_at.tzinfo is None:
@@ -279,7 +279,7 @@ def delete_uploaded_media_video(payload: MediaVideoDeleteRequest, _user: str = A
 @app.delete("/api/media/youtube-uploads/{upload_id}", status_code=204)
 def delete_media_youtube_upload(upload_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
     upload = db.get(MediaYoutubeUpload, upload_id)
-    if not upload or upload.status != "uploaded" or not upload.youtube_video_id:
+    if not upload or upload.status not in {"uploaded", "failed"} or not upload.youtube_video_id:
         raise HTTPException(status_code=409, detail="Cette vidéo n’est pas publiée sur YouTube")
     if not is_connected():
         raise HTTPException(status_code=409, detail="Connectez le compte YouTube avant de supprimer cette vidéo")
