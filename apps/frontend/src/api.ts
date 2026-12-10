@@ -51,10 +51,11 @@ export interface Candidates {
 export interface MediaVideo {
   path: string;
   name: string;
-  size: number;
+  size: number | null;
   modified_at: string;
+  local_exists: boolean;
   in_use: boolean;
-  upload: { status: 'queued' | 'uploading' | 'uploaded' | 'failed'; progress: number; video_id: string | null; error: string | null } | null;
+  upload: { id: string; status: 'queued' | 'uploading' | 'uploaded' | 'failed' | 'deleted'; progress: number; video_id: string | null; error: string | null } | null;
 }
 
 export interface AppVersion {
@@ -115,6 +116,7 @@ export const api = {
   sessions: () => request<KartingSession[]>('/api/sessions'),
   mediaVideos: () => request<MediaVideo[]>('/api/media/videos'),
   deleteMediaVideo: (path: string) => request<void>('/api/media/videos', { method: 'DELETE', body: JSON.stringify({ path }) }),
+  deleteYouTubeVideo: (uploadId: string) => request<void>(`/api/media/youtube-uploads/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }),
   uploadMediaVideo: (data: { path: string; title: string; description: string; privacy: string }) =>
     request<{ id: string; status: string }>('/api/media/youtube-uploads', { method: 'POST', body: JSON.stringify(data) }),
   deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
