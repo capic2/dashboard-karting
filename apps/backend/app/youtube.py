@@ -259,3 +259,8 @@ def upload_media_video(source: Path, title: str, description: str, privacy: str,
         on_uploaded(video_id)
     _add_to_karting_playlist(service, video_id)
     return video_id
+
+
+def delete_video(video_id: str) -> None:
+    service = build("youtube", "v3", credentials=get_credentials(), cache_discovery=False)
+    service.videos().delete(id=video_id).execute()

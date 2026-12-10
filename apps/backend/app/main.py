@@ -16,6 +16,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from googleapiclient.errors import HttpError
 from redis.exceptions import RedisError
 from rq.job import Job
 from sqlalchemy import inspect, select
@@ -28,7 +29,7 @@ from .models import KartingSession, MediaYoutubeUpload
 from .queueing import redis_connection, render_queue, youtube_queue
 from .schemas import LoginRequest, MediaVideoDeleteRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
-from .youtube import finish_authorization, is_connected, save_download_cookies, start_authorization
+from .youtube import delete_video as delete_youtube_video, finish_authorization, is_connected, save_download_cookies, start_authorization
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
@@ -183,6 +184,7 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
     for upload in uploads:
         latest_upload.setdefault(upload.source_path, upload)
     videos = []
+    local_paths = set()
     if root.is_dir():
         for current, dirs, files in os.walk(root, followlinks=False):
             dirs[:] = [name for name in dirs if not name.startswith(".")]
@@ -192,6 +194,7 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
                 if name.startswith(".") or path.is_symlink() or path.suffix.lower() != ".mp4":
                     continue
                 relative = path.relative_to(root).as_posix()
+                local_paths.add(relative)
                 stat = path.stat()
                 upload = latest_upload.get(relative)
                 videos.append({
@@ -199,14 +202,37 @@ def list_media_videos(_user: str = AuthUser, db: Session = Depends(get_db)):
                     "name": relative,
                     "size": stat.st_size,
                     "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                    "local_exists": True,
                     "in_use": relative in referenced_video_paths,
                     "upload": {
+                        "id": upload.id,
                         "status": upload.status,
                         "progress": upload.progress,
                         "video_id": upload.youtube_video_id,
                         "error": upload.error,
                     } if upload else None,
                 })
+    for upload in latest_upload.values():
+        if upload.source_path in local_paths or upload.status != "uploaded" or not upload.youtube_video_id:
+            continue
+        created_at = upload.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        videos.append({
+            "path": upload.source_path,
+            "name": upload.source_path,
+            "size": None,
+            "modified_at": created_at.isoformat(),
+            "local_exists": False,
+            "in_use": False,
+            "upload": {
+                "id": upload.id,
+                "status": upload.status,
+                "progress": upload.progress,
+                "video_id": upload.youtube_video_id,
+                "error": upload.error,
+            },
+        })
     return sorted(videos, key=lambda video: video["modified_at"], reverse=True)
 
 
@@ -247,6 +273,34 @@ def delete_uploaded_media_video(payload: MediaVideoDeleteRequest, _user: str = A
     except OSError as exc:
         logger.exception("Could not delete uploaded media file %s", payload.path)
         raise HTTPException(status_code=500, detail="Impossible de supprimer le fichier local") from exc
+    return Response(status_code=204)
+
+
+@app.delete("/api/media/youtube-uploads/{upload_id}", status_code=204)
+def delete_media_youtube_upload(upload_id: str, _user: str = AuthUser, db: Session = Depends(get_db)):
+    upload = db.get(MediaYoutubeUpload, upload_id)
+    if not upload or upload.status != "uploaded" or not upload.youtube_video_id:
+        raise HTTPException(status_code=409, detail="Cette vidéo n’est pas publiée sur YouTube")
+    if not is_connected():
+        raise HTTPException(status_code=409, detail="Connectez le compte YouTube avant de supprimer cette vidéo")
+    try:
+        delete_youtube_video(upload.youtube_video_id)
+    except HttpError as exc:
+        if exc.resp.status == 404:
+            logger.info("YouTube video %s was already deleted", upload.youtube_video_id)
+        else:
+            logger.exception("Could not delete YouTube video %s", upload.youtube_video_id)
+            if exc.resp.status == 403:
+                raise HTTPException(status_code=403, detail="YouTube a refusé la suppression de cette vidéo") from exc
+            raise HTTPException(status_code=502, detail="Impossible de supprimer la vidéo sur YouTube") from exc
+    except Exception as exc:
+        logger.exception("Could not delete YouTube video %s", upload.youtube_video_id)
+        raise HTTPException(status_code=502, detail="Impossible de contacter YouTube pour supprimer la vidéo") from exc
+    upload.status = "deleted"
+    upload.youtube_video_id = None
+    upload.progress = 0
+    upload.error = None
+    db.commit()
     return Response(status_code=204)
 
 
