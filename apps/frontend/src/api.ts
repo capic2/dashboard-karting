@@ -48,6 +48,14 @@ export interface Candidates {
   csvs: { path: string; name: string }[];
 }
 
+export interface MediaVideo {
+  path: string;
+  name: string;
+  size: number;
+  modified_at: string;
+  upload: { status: 'queued' | 'uploading' | 'uploaded' | 'failed'; progress: number; video_id: string | null; error: string | null } | null;
+}
+
 export interface AppVersion {
   version: string;
   build_date: string;
@@ -104,6 +112,9 @@ export const api = {
   login: (email: string, password: string) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
+  mediaVideos: () => request<MediaVideo[]>('/api/media/videos'),
+  uploadMediaVideo: (data: { path: string; title: string; description: string; privacy: string }) =>
+    request<{ id: string; status: string }>('/api/media/youtube-uploads', { method: 'POST', body: JSON.stringify(data) }),
   deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
   importCsv: uploadCsv,
   candidates: (id: string) => request<Candidates>(`/api/sessions/${id}/candidates`),

@@ -22,7 +22,7 @@ from .database import SessionLocal
 from .models import AppSetting, KartingSession
 from .queueing import redis_connection
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = ["https://www.googleapis.com/auth/youtube"]
 TOKEN_SETTING = "youtube_credentials"
 DOWNLOAD_COOKIES_SETTING = "youtube_download_cookies"
 
@@ -114,7 +114,17 @@ def get_credentials() -> Credentials:
 
 def is_connected() -> bool:
     with SessionLocal() as db:
-        return db.get(AppSetting, TOKEN_SETTING) is not None
+        row = db.get(AppSetting, TOKEN_SETTING)
+        encrypted = row.value if row else None
+    if not encrypted:
+        return False
+    try:
+        info = json.loads(_cipher().decrypt(encrypted.encode()))
+        raw_scopes = info.get("scopes", [])
+        granted_scopes = set(raw_scopes.split() if isinstance(raw_scopes, str) else raw_scopes if isinstance(raw_scopes, list) else [])
+        return SCOPES[0] in granted_scopes
+    except Exception:
+        return False
 
 
 def save_download_cookies(content: bytes) -> None:
@@ -182,3 +192,59 @@ def upload_video(session_id: str) -> None:
             session.youtube_error = None
             db.commit()
     redis.delete(cancel_key)
+
+
+def _add_to_karting_playlist(service, video_id: str) -> None:
+    """Create or reuse the shared playlist, then add a video once."""
+    playlist_id = None
+    playlists = service.playlists()
+    page_token = None
+    while True:
+        result = playlists.list(part="snippet", mine=True, maxResults=50, pageToken=page_token).execute()
+        playlist_id = next((item["id"] for item in result.get("items", []) if item.get("snippet", {}).get("title") == "Karting"), None)
+        if playlist_id or not result.get("nextPageToken"):
+            break
+        page_token = result["nextPageToken"]
+    if not playlist_id:
+        playlist = playlists.insert(part="snippet,status", body={
+            "snippet": {"title": "Karting", "description": "Vidéos karting"},
+            "status": {"privacyStatus": "private"},
+        }).execute()
+        playlist_id = playlist["id"]
+    page_token = None
+    while True:
+        result = service.playlistItems().list(part="snippet", playlistId=playlist_id, maxResults=50, pageToken=page_token).execute()
+        if any(item.get("snippet", {}).get("resourceId", {}).get("videoId") == video_id for item in result.get("items", [])):
+            return
+        page_token = result.get("nextPageToken")
+        if not page_token:
+            service.playlistItems().insert(part="snippet", body={
+                "snippet": {"playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}},
+            }).execute()
+            return
+
+
+def upload_media_video(source: Path, title: str, description: str, privacy: str, progress, on_uploaded, existing_video_id: str | None = None) -> str:
+    """Upload a source MP4 and organize it in the shared Karting playlist."""
+    service = build("youtube", "v3", credentials=get_credentials(), cache_discovery=False)
+    video_id = existing_video_id
+    if not video_id:
+        if not source.is_file() or source.suffix.lower() != ".mp4":
+            raise RuntimeError("Le fichier MP4 source est introuvable")
+        request = service.videos().insert(
+            part="snippet,status",
+            body={
+                "snippet": {"title": title, "description": description, "categoryId": "17"},
+                "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False},
+            },
+            media_body=MediaFileUpload(str(source), chunksize=8 * 1024 * 1024, resumable=True),
+        )
+        response = None
+        while response is None:
+            status_value, response = request.next_chunk()
+            if status_value:
+                progress(int(status_value.progress() * 95))
+        video_id = response["id"]
+        on_uploaded(video_id)
+    _add_to_karting_playlist(service, video_id)
+    return video_id
