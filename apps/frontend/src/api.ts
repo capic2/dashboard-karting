@@ -53,6 +53,7 @@ export interface MediaVideo {
   name: string;
   size: number;
   modified_at: string;
+  in_use: boolean;
   upload: { status: 'queued' | 'uploading' | 'uploaded' | 'failed'; progress: number; video_id: string | null; error: string | null } | null;
 }
 
@@ -113,6 +114,7 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   sessions: () => request<KartingSession[]>('/api/sessions'),
   mediaVideos: () => request<MediaVideo[]>('/api/media/videos'),
+  deleteMediaVideo: (path: string) => request<void>('/api/media/videos', { method: 'DELETE', body: JSON.stringify({ path }) }),
   uploadMediaVideo: (data: { path: string; title: string; description: string; privacy: string }) =>
     request<{ id: string; status: string }>('/api/media/youtube-uploads', { method: 'POST', body: JSON.stringify(data) }),
   deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
