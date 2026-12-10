@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import importlib.util
+import logging
 import mimetypes
 import os
 import secrets
@@ -31,6 +32,7 @@ from .youtube import finish_authorization, is_connected, save_download_cookies, 
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
 
 app = FastAPI(title="Dashboard Karting", version="0.1.0")
+logger = logging.getLogger(__name__)
 Base.metadata.create_all(bind=engine)
 # `create_all` does not add columns to an existing SQLite/Postgres table.
 with engine.begin() as connection:
@@ -573,6 +575,9 @@ def youtube_callback(request: Request, state: str = Query(...), error: str | Non
     try:
         finish_authorization(str(request.url), state)
     except Exception:
+        # The callback URL contains a one-time authorization code, so log only
+        # the exception and traceback, never the request URL or query string.
+        logger.exception("YouTube OAuth callback failed")
         return RedirectResponse(f"{settings.frontend_origin}/?youtube=error")
     return RedirectResponse(f"{settings.frontend_origin}/?youtube=connected")
 
