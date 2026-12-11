@@ -2,7 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, CalendarDays, Check, ChevronDown, Clapperboard, Film, Gauge,
-  Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings2, Timer, Upload,
+  Link2, LoaderCircle, LogOut, MapPin, Pencil, Play, RefreshCw, Save, Search, Settings, Settings2, Timer, Upload,
   Trash2, SquarePlay, Zap, X,
 } from 'lucide-react';
 import { api, type AppVersion, type KartingSession, type MediaVideo, type OverlayWidget } from './api';
@@ -377,7 +377,7 @@ function App() {
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [activeSessionTab, setActiveSessionTab] = useState<'summary' | 'video'>('summary');
-  const [activeView, setActiveView] = useState<'sessions' | 'global-layout'>('sessions');
+  const [activeView, setActiveView] = useState<'sessions' | 'settings' | 'global-layout'>('sessions');
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
   const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
 
@@ -625,7 +625,7 @@ function App() {
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
       <button className={`nav-item ${activeView === 'sessions' ? 'active' : ''} max-[820px]:!flex max-[820px]:justify-center max-[820px]:text-[0px] max-[820px]:px-3 max-[820px]:py-3`} onClick={() => setActiveView('sessions')} aria-label="Sessions"><Activity size={17} /> Sessions <span className="nav-count">{sessions.length}</span></button>
-      <button className={`nav-item ${activeView === 'global-layout' ? 'active' : ''} max-[820px]:!flex max-[820px]:justify-center max-[820px]:text-[0px] max-[820px]:px-3 max-[820px]:py-3`} onClick={() => void openGlobalLayoutPage()} aria-label="Layout global"><Gauge size={17} /> Layout global</button>
+      <button className={`nav-item ${activeView === 'settings' || activeView === 'global-layout' ? 'active' : ''} max-[820px]:!flex max-[820px]:justify-center max-[820px]:text-[0px] max-[820px]:px-3 max-[820px]:py-3`} onClick={() => setActiveView('settings')} aria-label="Paramètres"><Settings size={17} /> Paramètres</button>
       <div className="sidebar-spacer" />
       <div className="integrations">
         <div className="integration-head"><span>INTÉGRATIONS</span><Settings2 size={14} /></div>
@@ -636,7 +636,7 @@ function App() {
     </aside>
 
     <main className="main-area min-w-0 flex-1">
-      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>{activeView === 'sessions' ? 'SESSIONS' : 'LAYOUT GLOBAL'}</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
+      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>{activeView === 'sessions' ? 'SESSIONS' : 'PARAMÈTRES'}</strong>{activeView === 'global-layout' && <><b>/</b><strong>LAYOUT GLOBAL</strong></>}</div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
       {activeView === 'sessions' ? <div className="content-wrap">
         <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
@@ -783,7 +783,17 @@ function App() {
           </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Importe le CSV MyChron du run pour commencer.</p><button className="primary" onClick={() => csvInput.current?.click()}><Upload size={15} /> Importer un CSV</button></div>}
         </section>
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
-      </div> : <div className="content-wrap"><GlobalOverlayLayoutEditor layout={overlayLayout} onLayoutChange={setOverlayLayout} mainVideoSource={mainVideoSource} onMainVideoSourceChange={setMainVideoSource} selected={selected} youtubeUrl={youtubeSourceUrl} telemetryPoints={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} onTelemetryValues={handlePreviewTelemetry} saving={savingOverlay} onSave={() => void saveGlobalLayoutOnly()} /></div>}
+      </div> : activeView === 'settings' ? <div className="content-wrap">
+        <section className="page-heading"><div><div className="eyebrow">PRÉFÉRENCES · KARTING</div><h1>Paramètres</h1><p>Configure les réglages partagés par tes sessions.</p></div></section>
+        <section className="panel grid gap-4 p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+          <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#20261a] text-[#c2ed48]"><Gauge size={20} /></div>
+          <div><div className="eyebrow">TÉLÉMÉTRIE · CONFIGURATION GLOBALE</div><h2 className="m-0 mt-1 text-base font-bold text-[#e8ecdf]">Overlay dynamique</h2><p className="m-0 mt-1 text-xs text-[#92988c]">Choisis la vidéo de référence et règle les mesures, leur position et leur apparence. Ce layout s’applique par défaut à tous les runs.</p></div>
+          <button className="secondary" onClick={() => void openGlobalLayoutPage()}>Configurer le layout global <ArrowRightIcon /></button>
+        </section>
+      </div> : <div className="content-wrap">
+        <button className="text-button mb-4" onClick={() => setActiveView('settings')}>← Retour aux paramètres</button>
+        <GlobalOverlayLayoutEditor layout={overlayLayout} onLayoutChange={setOverlayLayout} mainVideoSource={mainVideoSource} onMainVideoSourceChange={setMainVideoSource} selected={selected} youtubeUrl={youtubeSourceUrl} telemetryPoints={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} onTelemetryValues={handlePreviewTelemetry} saving={savingOverlay} onSave={() => void saveGlobalLayoutOnly()} />
+      </div>}
     </main>
     {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{uploadSourceUrl ? 'Exporter et publier' : 'Préparer l’envoi'}</h2><p className="modal-sub">{uploadSourceUrl ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={() => upload(uploadSourceUrl)}><Upload size={15} /> {uploadSourceUrl ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
     {appVersion && <VersionBadge appVersion={appVersion} />}
