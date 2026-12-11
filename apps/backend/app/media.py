@@ -178,6 +178,7 @@ def serialize_session(session: KartingSession) -> dict:
         "track": track,
         "video_path": session.video_path,
         "youtube_source_url": session.youtube_source_url,
+        "main_video_source": session.main_video_source,
         "layout_id": session.layout_id,
         "overlay_layout": json.loads(session.overlay_layout_json) if session.overlay_layout_json else [],
         "gpx_offset_seconds": session.gpx_offset_seconds,
@@ -195,5 +196,5 @@ def serialize_session(session: KartingSession) -> dict:
         "youtube_title": session.youtube_title,
         "youtube_error": session.youtube_error,
         "created_at": session.created_at.isoformat() if session.created_at else None,
-        "ready_to_render": bool((session.video_path or session.youtube_source_url) and session.csv_path and session.osv_paths),
+        "ready_to_render": bool((session.video_path if session.main_video_source == "session" else session.youtube_source_url if session.main_video_source == "youtube" else session.video_path or session.youtube_source_url) and session.csv_path and session.osv_paths),
     }

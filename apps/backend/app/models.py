@@ -22,6 +22,7 @@ class KartingSession(Base):
     track: Mapped[str | None] = mapped_column(String(255))
     video_path: Mapped[str | None] = mapped_column(String(2048))
     youtube_source_url: Mapped[str | None] = mapped_column(String(512))
+    main_video_source: Mapped[str | None] = mapped_column(String(16))
     layout_id: Mapped[str] = mapped_column(String(255), nullable=False, default="layout_karting_1080.xml")
     overlay_layout_json: Mapped[str | None] = mapped_column(Text)
     gpx_offset_seconds: Mapped[float] = mapped_column(default=0.0, nullable=False)
@@ -52,6 +53,16 @@ class AppSetting(Base):
 
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class GlobalOverlayLayout(Base):
+    __tablename__ = "global_overlay_layouts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    layout_id: Mapped[str] = mapped_column(String(255), nullable=False, default="layout_karting_1080.xml")
+    overlay_layout_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    main_video_source: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
 
 
 class MediaYoutubeUpload(Base):
