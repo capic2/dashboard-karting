@@ -500,6 +500,10 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
     csv_file = resolve_media_path(session.csv_path)
     if not csv_file:
         raise HTTPException(status_code=409, detail="Associez un CSV MyChron")
+    osv_paths = json.loads(session.osv_paths or "[]")
+    osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
+    if not osv_file:
+        raise HTTPException(status_code=409, detail="Associez un fichier OSV pour charger la télémétrie")
     converter_path = settings.overlay_root / "mychron_to_gpx.py"
     if not converter_path.is_file():
         raise HTTPException(status_code=503, detail="Convertisseur MyChron indisponible")
@@ -514,6 +518,7 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
             _, count = module.mychron_to_gpx(
                 str(csv_file),
                 str(gpx_path),
+                osv_file=str(osv_file),
             )
         except Exception as exc:
             raise HTTPException(status_code=422, detail=f"Lecture télémétrie impossible: {exc}") from exc
