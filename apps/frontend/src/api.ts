@@ -6,6 +6,7 @@ export interface KartingSession {
   track: string | null;
   video_path: string | null;
   youtube_source_url: string | null;
+  main_video_source: 'auto' | 'session' | 'youtube' | null;
   layout_id: string;
   overlay_layout: OverlayWidget[];
   gpx_offset_seconds: number;
@@ -129,8 +130,10 @@ export const api = {
   render: (id: string, data?: { publish_to_youtube: boolean; title?: string; description?: string; privacy?: string }) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'POST', body: JSON.stringify(data ?? { publish_to_youtube: false }) }),
   cancelRender: (id: string) => request<KartingSession>(`/api/sessions/${id}/render`, { method: 'DELETE' }),
   overlayLayouts: () => request<{ layouts: { id: string; name: string }[] }>('/api/overlay/layouts'),
+  globalOverlayLayout: () => request<GlobalOverlayLayout>('/api/overlay/layout/default'),
+  saveGlobalOverlayLayout: (data: GlobalOverlayLayout) => request<GlobalOverlayLayout>('/api/overlay/layout/default', { method: 'PUT', body: JSON.stringify(data) }),
   telemetry: (id: string) => request<{ start_time: string | null; points: TelemetryPoint[]; gpx_offset_seconds: number }>(`/api/sessions/${id}/telemetry`),
-  videoOverlay: (id: string, data: { youtube_source_url: string | null; layout_id: string; overlay_layout: OverlayWidget[]; gpx_offset_seconds: number }) =>
+  videoOverlay: (id: string, data: { youtube_source_url: string | null; main_video_source?: KartingSession['main_video_source']; layout_id?: string | null; overlay_layout?: OverlayWidget[] | null; gpx_offset_seconds: number }) =>
     request<KartingSession>(`/api/sessions/${id}/video-overlay`, { method: 'PATCH', body: JSON.stringify(data) }),
   youtube: () => request<{ connected: boolean; channel: string | null }>('/api/youtube/status'),
   youtubeAuthorize: () => request<{ url: string }>('/api/youtube/authorize'),
@@ -139,3 +142,9 @@ export const api = {
     request<KartingSession>(`/api/sessions/${id}/youtube`, { method: 'POST', body: JSON.stringify(data) }),
   cancelUpload: (id: string) => request<KartingSession>(`/api/sessions/${id}/youtube`, { method: 'DELETE' }),
 };
+
+export interface GlobalOverlayLayout {
+  layout_id: string;
+  overlay_layout: OverlayWidget[];
+  main_video_source: 'auto' | 'session' | 'youtube';
+}

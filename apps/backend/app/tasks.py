@@ -18,7 +18,7 @@ from rq import get_current_job
 from .config import settings
 from .database import SessionLocal
 from .media import resolve_media_path
-from .models import KartingSession, MediaYoutubeUpload
+from .models import GlobalOverlayLayout, KartingSession, MediaYoutubeUpload
 from .overlay_layout import overlay_layout_xml
 from .queueing import redis_connection, youtube_queue
 from .youtube import upload_media_video, upload_video
@@ -98,10 +98,14 @@ def _render_overlay(session_id: str) -> str:
         session = db.get(KartingSession, session_id)
         if not session:
             raise RuntimeError("Session introuvable")
-        video = resolve_media_path(session.video_path) if session.video_path else None
-        youtube_source_url = session.youtube_source_url
-        layout_name = session.layout_id
-        overlay_layout = json.loads(session.overlay_layout_json or "[]")
+        global_layout = db.get(GlobalOverlayLayout, "default")
+        main_video_source = session.main_video_source or (global_layout.main_video_source if global_layout else "auto")
+        local_video = resolve_media_path(session.video_path) if session.video_path else None
+        video = local_video if main_video_source in {"auto", "session"} else None
+        youtube_source_url = session.youtube_source_url if main_video_source == "youtube" or (main_video_source == "auto" and not video) else None
+        has_session_layout = bool(session.overlay_layout_json)
+        layout_name = session.layout_id if has_session_layout else (global_layout.layout_id if global_layout else session.layout_id)
+        overlay_layout = json.loads(session.overlay_layout_json) if has_session_layout else (json.loads(global_layout.overlay_layout_json) if global_layout else [])
         gpx_offset_seconds = session.gpx_offset_seconds
         csv_file = resolve_media_path(session.csv_path)
         osv_paths = json.loads(session.osv_paths or "[]")
