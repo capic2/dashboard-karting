@@ -597,7 +597,7 @@ function App() {
                     if (!metric) return;
                     const definition = OVERLAY_METRICS.find(item => item.id === metric);
                     if (!definition || overlayLayout.some(widget => widget.metric === metric)) return;
-                    setOverlayLayout(current => [...current, { id: `${metric}-${Date.now()}`, metric, x: 120, y: 120 + current.length * 80, width: 280, height: 110, size: 40, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' }]);
+                    setOverlayLayout(current => [...current, { id: `${metric}-${Date.now()}`, metric, x: 120, y: 120 + current.length * 80, width: 280, height: 110, size: 40, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: ['speed', 'rpm'].includes(metric) ? 'gauge' : 'value' }]);
                     event.target.value = '';
                   }}><option value="">Ajouter une mesure…</option>{OVERLAY_METRICS.filter(metric => !overlayLayout.some(widget => widget.metric === metric.id)).map(metric => <option key={metric.id} value={metric.id}>{metric.label}</option>)}</select>
                 </div>
