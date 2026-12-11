@@ -39,7 +39,7 @@ export interface OverlayWidget {
   show_label?: boolean;
   show_unit?: boolean;
   background?: boolean;
-  variant?: 'value' | 'gauge';
+  variant?: 'value' | 'gauge' | 'speedometer' | 'arc' | 'radial' | 'digital' | 'compass' | 'bar' | 'chart' | 'asi';
 }
 
 export interface Candidates {

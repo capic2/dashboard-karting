@@ -7,8 +7,8 @@ type YoutubeApi = { Player: new (element: HTMLElement, options: Record<string, u
 let apiPromise: Promise<YoutubeApi> | null = null;
 
 export const DEFAULT_OVERLAY_LAYOUT: OverlayWidget[] = [
-  { id: 'speed', metric: 'speed', x: 42, y: 840, width: 310, height: 190, size: 70, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'gauge' },
-  { id: 'rpm', metric: 'rpm', x: 370, y: 870, width: 330, height: 150, size: 52, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'gauge' },
+  { id: 'speed', metric: 'speed', x: 42, y: 840, width: 310, height: 190, size: 70, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'speedometer' },
+  { id: 'rpm', metric: 'rpm', x: 370, y: 870, width: 330, height: 150, size: 52, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'bar' },
   { id: 'gear', metric: 'gear', x: 700, y: 890, width: 150, height: 110, size: 56, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
   { id: 'lap', metric: 'lap', x: 1510, y: 60, width: 220, height: 100, size: 42, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
   { id: 'lap_time', metric: 'lap_time', x: 1510, y: 175, width: 300, height: 105, size: 40, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
@@ -97,6 +97,36 @@ function metricValue(values: Record<string, number | string>, metricId: string, 
   return showUnit && metric.unit ? `${value} ${metric.unit}` : value;
 }
 
+function gaugePoint(angle: number, radius: number) {
+  const radians = (angle * Math.PI) / 180;
+  return { x: 50 + Math.cos(radians) * radius, y: 50 + Math.sin(radians) * radius };
+}
+
+function TelemetryInstrument({ metricId, variant = 'value', value, color }: { metricId: string; variant?: OverlayWidget['variant']; value: string; color: string }) {
+  const legacyGauge = variant === 'gauge';
+  const model = legacyGauge ? (metricId === 'speed' ? 'speedometer' : 'bar') : (variant ?? 'value');
+  const number = Number(value.replace(/[^\d,.-]/g, '').replace(',', '.')) || 0;
+  const maximum = metricId === 'speed' ? 240 : metricId === 'rpm' ? 16000 : metricId.includes('temp') ? 150 : metricId === 'heart_rate' ? 220 : metricId === 'gear' ? 8 : metricId === 'lap' ? 60 : 100;
+  const ratio = Math.max(0, Math.min(1, number / maximum));
+  const point = gaugePoint(-225 + ratio * 270, 33);
+  const arc = (start: number, end: number, radius: number) => {
+    const first = gaugePoint(start, radius);
+    const last = gaugePoint(end, radius);
+    return `M ${first.x} ${first.y} A ${radius} ${radius} 0 ${Math.abs(end - start) > 180 ? 1 : 0} 1 ${last.x} ${last.y}`;
+  };
+  const dial = model === 'speedometer' || model === 'asi';
+  if (model === 'value') return <strong>{value}</strong>;
+  if (model === 'digital') return <div className="flex min-h-0 flex-1 flex-col justify-center gap-[8%] rounded-lg border border-cyan-300/50 bg-slate-950/75 px-[8%] text-white"><strong className="font-mono" style={{ color }}>{value}</strong><div className="h-[8%] min-h-[3px] overflow-hidden rounded-full bg-white/15"><i className="block h-full rounded-full bg-cyan-300 transition-[width] duration-150" style={{ width: `${ratio * 100}%` }} /></div></div>;
+  if (model === 'bar') return <div className="flex min-h-0 flex-1 flex-col justify-center gap-[7%]"><strong>{value}</strong>{metricId === 'rpm' ? <div className="flex h-[.38em] min-h-[4px] gap-[.12em]" aria-hidden="true">{Array.from({ length: 16 }, (_, index) => <i key={index} className="flex-1 rounded-sm transition-colors duration-100" style={{ background: ratio >= (index + 1) / 16 ? index >= 13 ? '#ff5a47' : color : `${color}28` }} />)}</div> : <div className="relative h-[18%] min-h-[4px] overflow-hidden rounded-full border border-white/30 bg-slate-950/70"><i className="block h-full rounded-full bg-gradient-to-r from-cyan-400 via-emerald-300 to-amber-300 transition-[width] duration-150" style={{ width: `${ratio * 100}%` }} /></div>}</div>;
+  if (model === 'chart') return <div className="relative min-h-0 flex-1 text-white"><svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="8" width="96" height="84" rx="6" fill="rgba(2,6,23,.78)" stroke="rgba(255,255,255,.22)"/><path d="M4 76H96M4 54H96M4 32H96" stroke="rgba(255,255,255,.15)" strokeDasharray="2 3"/><path d={`M4 76 L15 70 L26 72 L37 51 L48 57 L59 36 L70 42 L81 ${30 + (1 - ratio) * 32} L96 ${92 - ratio * 70}`} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><circle cx="96" cy={92 - ratio * 70} r="3" fill="white"/></svg><strong className="absolute inset-x-0 bottom-[8%] text-center">{value}</strong></div>;
+  if (model === 'compass') return <div className="relative min-h-0 flex-1 text-white"><svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="rgba(2,6,23,.82)" stroke="rgba(255,255,255,.28)"/>{Array.from({ length: 24 }, (_, i) => { const outer = gaugePoint(i * 15 - 90, 39); const inner = gaugePoint(i * 15 - 90, i % 3 ? 35 : 32); return <line key={i} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="white" strokeOpacity=".7" />; })}<g transform={`rotate(${number % 360} 50 50)`}><path d="M50 14L46.5 50 50 46 53.5 50Z" fill="#f43f5e"/><path d="M50 86L46.5 50 50 54 53.5 50Z" fill="#f8fafc"/></g><circle cx="50" cy="50" r="3" fill="white"/><text x="50" y="25" textAnchor="middle" fill="white" fontSize="9">N</text></svg><strong className="absolute inset-x-0 bottom-[5%] text-center">{value}°</strong></div>;
+  const circumference = 2 * Math.PI * 38;
+  if (model === 'radial') return <div className="relative min-h-0 flex-1 text-white"><svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true"><circle cx="50" cy="50" r="43" fill="rgba(2,6,23,.8)"/><circle cx="50" cy="50" r="38" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="6"/><circle cx="50" cy="50" r="38" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - ratio)} transform="rotate(-90 50 50)" className="transition-[stroke-dashoffset] duration-150"/></svg><strong className="absolute inset-x-0 top-[39%] text-center">{value}</strong></div>;
+  if (model === 'arc') return <div className="relative min-h-0 flex-1 text-white"><svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true"><path d={arc(-225, 45, 38)} fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="8" strokeLinecap="round"/><path d={arc(-225, -225 + ratio * 270, 38)} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" className="transition-all duration-150"/></svg><strong className="absolute inset-x-0 top-[55%] text-center">{value}</strong></div>;
+  if (dial) return <div className="relative min-h-0 flex-1 text-white"><svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="rgba(2,6,23,.82)" stroke="rgba(255,255,255,.25)"/>{model === 'asi' && <><path d={arc(-225, -130.5, 38)} fill="none" stroke="#22c55e" strokeWidth="7"/><path d={arc(-130.5, -36, 38)} fill="none" stroke="#facc15" strokeWidth="7"/><path d={arc(-36, 45, 38)} fill="none" stroke="#ef4444" strokeWidth="7"/></>}{Array.from({ length: 11 }, (_, i) => { const a = -225 + i * 27; const outer = gaugePoint(a, 40); const inner = gaugePoint(a, i % 2 ? 37 : 34); const label = gaugePoint(a, 27); return <g key={i}><line x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="white" strokeOpacity=".75"/><text x={label.x} y={label.y + 1.6} textAnchor="middle" fill="rgba(255,255,255,.8)" fontSize="5">{Math.round(maximum * i / 10)}</text></g>; })}<line x1="50" y1="50" x2={point.x} y2={point.y} stroke="white" strokeWidth="2.5" strokeLinecap="round" className="transition-all duration-150"/><circle cx="50" cy="50" r="3" fill="white"/></svg><strong className="absolute inset-x-0 bottom-[12%] text-center">{value}</strong></div>;
+  return <strong>{value}</strong>;
+}
+
 interface DragState { id: string; pointerId: number; mode: 'move' | 'resize'; startX: number; startY: number; x: number; y: number; width: number; height: number; canvasWidth: number; canvasHeight: number }
 
 export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, showOverlay = true, onLayoutChange, onTelemetryValues }: {
@@ -151,38 +181,9 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
       const boxHeight = widget.height ?? widget.size + 42;
-      const gaugeMetric = OVERLAY_METRICS.find(item => item.id === widget.metric);
-      const gaugeMax = gaugeMetric && 'max' in gaugeMetric ? gaugeMetric.max : undefined;
-      const numericValue = (() => {
-        const plain = rawValue.replace(/[^\d,.-]/g, '').replace(',', '.');
-        const parsed = Number(plain);
-        return Number.isFinite(parsed) ? parsed : 0;
-      })();
-      const gaugeRatio = gaugeMax ? Math.max(0, Math.min(1, numericValue / gaugeMax)) : 0;
-      const speedNeedleAngle = -135 + gaugeRatio * 270;
       return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66` }}>
         {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
-        {widget.variant === 'gauge' && widget.metric === 'speed' && <div className="flex min-h-0 flex-1 items-center gap-[5%]" aria-hidden="true">
-          <svg className="h-full max-h-[6em] min-w-0 flex-1 overflow-visible" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" strokeOpacity=".18" strokeWidth="6" strokeDasharray="184 245" transform="rotate(135 50 50)" />
-            <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${184 * gaugeRatio} 245`} transform="rotate(135 50 50)" className="transition-[stroke-dasharray] duration-150" />
-            <line x1="50" y1="50" x2="50" y2="18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" transform={`rotate(${speedNeedleAngle} 50 50)`} className="transition-transform duration-150" />
-            <circle cx="50" cy="50" r="4" fill="currentColor" />
-          </svg>
-          <strong className="min-w-0 flex-1 text-right">{rawValue}</strong>
-        </div>}
-        {widget.variant === 'gauge' && widget.metric === 'rpm' && <>
-          <strong>{rawValue}</strong>
-          <div className="flex h-[.38em] min-h-[4px] gap-[.12em]" aria-hidden="true">
-            {Array.from({ length: 16 }, (_, index) => <i key={index} className="flex-1 rounded-sm transition-colors duration-100" style={{ background: gaugeRatio >= (index + 1) / 16 ? (index >= 13 ? '#ff5a47' : widget.color) : `${widget.color}28` }} />)}
-          </div>
-          <span className="flex justify-between opacity-70"><span>0</span><span>16 000 tr/min</span></span>
-        </>}
-        {widget.variant === 'gauge' && widget.metric !== 'speed' && widget.metric !== 'rpm' && <>
-          <strong>{rawValue}</strong>
-          {gaugeMax && <div className="h-[.24em] min-h-[3px] overflow-hidden rounded-full bg-white/20" aria-hidden="true"><i className="block h-full rounded-full transition-[width] duration-150" style={{ width: `${gaugeRatio * 100}%`, background: widget.color }} /></div>}
-        </>}
-        {widget.variant !== 'gauge' && <strong>{rawValue}</strong>}
+        <TelemetryInstrument metricId={widget.metric} variant={widget.variant} value={rawValue} color={widget.color} />
         {editable && <>
           <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {
             const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();

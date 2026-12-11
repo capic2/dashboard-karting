@@ -16,6 +16,7 @@ METRIC_XML_NAMES = {
     "heart_rate": ("hr", None),
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+_WIDGET_VARIANTS = {"value", "gauge", "speedometer", "arc", "radial", "digital", "compass", "bar", "chart", "asi"}
 METRIC_LABELS = {
     "speed": "VITESSE",
     "rpm": "RÉGIME MOTEUR",
@@ -73,7 +74,7 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
             "show_label": item.get("show_label", True) is not False,
             "show_unit": item.get("show_unit", True) is not False,
             "background": item.get("background", True) is not False,
-            "variant": item.get("variant") if item.get("variant") in {"value", "gauge"} else "value",
+            "variant": item.get("variant") if item.get("variant") in _WIDGET_VARIANTS else "value",
         })
     if normalized and not any(item["visible"] for item in normalized):
         raise ValueError("Le layout doit garder au moins un widget visible")
@@ -118,7 +119,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
             })
             x = 10
             y = 5
-        if item["variant"] == "gauge" and item["metric"] == "speed":
+        if item["variant"] in {"gauge", "speedometer", "asi"} and item["metric"] == "speed":
             gauge_size = min(item["width"], item["height"])
             ET.SubElement(parent, "component", {
                 "type": "msi",
@@ -135,7 +136,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
                 "name": f"gauge_{item['id']}",
             })
             continue
-        if item["variant"] == "gauge" and item["metric"] == "rpm":
+        if item["variant"] in {"gauge", "bar"} and item["metric"] == "rpm":
             ET.SubElement(parent, "component", {
                 "type": "rpm_bar",
                 "x": str(x),
