@@ -277,10 +277,10 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
       </article>;
     })}</section> : <div className="panel grid min-h-56 place-items-center p-8 text-center"><div><Film size={27} className="mx-auto mb-3 text-[#8fab40]" /><h2 className="m-0 text-sm font-semibold text-[#e5e9df]">Aucun MP4 disponible</h2><p className="mb-0 mt-2 text-[10px] text-[#92988c]">Les vidéos du serveur média apparaîtront ici.</p></div></div>}
     </section>
-    <section className={`grid gap-3 rounded-xl border p-4 ${mediaYoutubeUrl ? 'border-[#3e4930] bg-[#191d15]' : 'border-[#2a2e29] bg-[#141612]'}`} aria-label="Étape 2 du workflow média" aria-live="polite">
-      <div className="flex items-center justify-between gap-3"><div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 2</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Préparer la vidéo de session</h2></div><span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] ${mediaYoutubeUrl ? 'border-[#4b6331] text-[#c8f05a]' : 'border-[#343a31] text-[#92988c]'}`}>{mediaYoutubeUrl ? 'DISPONIBLE' : 'VERROUILLÉE'}</span></div>
-      {mediaYoutubeUrl ? children(mediaYoutubeUrl) : <p className="m-0 text-[10px] text-[#92988c]">Publie au moins une vidéo MP4 sur YouTube pour continuer.</p>}
-    </section>
+    {mediaYoutubeUrl ? children(mediaYoutubeUrl) : <section className="grid gap-3 rounded-xl border border-[#2a2e29] bg-[#141612] p-4" aria-label="Étape 2 du workflow média" aria-live="polite">
+      <div className="flex items-center justify-between gap-3"><div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">ÉTAPE 2 · CALAGE VIDÉO</div><h2 className="m-0 mt-1 text-sm font-bold text-[#e8ecdf]">Caler la vidéo de session</h2></div><span className="rounded-full border border-[#343a31] px-2.5 py-1 font-mono text-[9px] text-[#92988c]">VERROUILLÉE</span></div>
+      <p className="m-0 text-[10px] text-[#92988c]">Publie au moins une vidéo MP4 sur YouTube pour continuer.</p>
+    </section>}
     {selectedVideo && <div className="modal-backdrop" onClick={() => !sending && setSelectedVideo(null)}><div className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="media-upload-title" onClick={event => event.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedVideo(null)} disabled={sending}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PLAYLIST KARTING</div><h2 id="media-upload-title">Publier cette vidéo</h2><p className="modal-sub">{selectedVideo.name} sera envoyée sur la chaîne connectée et ajoutée à la playlist « Karting ».</p><label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} /></label><label>Description<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} maxLength={5000} placeholder="Description de la vidéo…" /></label><label>Visibilité<select value={privacy} onChange={event => setPrivacy(event.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setSelectedVideo(null)} disabled={sending}>Annuler</button><button className="primary" onClick={() => void submitUpload()} disabled={sending || !title.trim()}>{sending ? <LoaderCircle className="spin" size={14} /> : <Upload size={15} />} Mettre en file d’envoi</button></div></div></div>}
   </>;
 }
@@ -554,11 +554,11 @@ function App() {
             const stepYoutubeUrl = mediaYoutubeUrl || youtubeSourceUrl.trim();
             return <>
             <div className="grid min-w-0 gap-3">
-            <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
-              <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">{layoutEditorOpen ? 'ÉDITEUR DE LAYOUT · 1920 × 1080' : 'SESSION VIDÉO'}</span></div>{layoutEditorOpen ? <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button> : <button className="icon-button" onClick={() => setToast('Le fichier source reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button>}</div>
+            <div className="video-panel panel">
+              <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">CALAGE VIDÉO</span></div><button className="icon-button" onClick={() => setToast('La vidéo de calage reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
               {stepYoutubeUrl
-                ? <YoutubeOverlayPreview key={stepYoutubeUrl} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                ? <YoutubeOverlayPreview key={`calibration-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} showOverlay={false} onTelemetryValues={handlePreviewTelemetry} />
                 : <div className="video-empty"><Play size={28} /><b>Aucune vidéo YouTube disponible</b><span>Publie une vidéo depuis l’étape 1 pour préparer la session.</span></div>}
               <div className="video-meta"><span><Film size={13} /> Source YouTube · aperçu vidéo</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
               </div><div className="overlay-workspace-controls">
@@ -572,9 +572,22 @@ function App() {
                 <div className="youtube-cookie-config"><span>VIDÉO PRIVÉE / NON RÉPERTORIÉE</span><button className="secondary small" onClick={() => cookieInput.current?.click()}><Upload size={13} /> Importer les cookies YouTube</button><input ref={cookieInput} type="file" accept=".txt,text/plain" hidden onChange={uploadCookies} /></div>
               </div>
               </div></div>
+            </div>
+            <div className={`video-panel panel${layoutEditorOpen ? ' layout-editor-fullscreen' : ''}`}>
+              <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">ÉTAPE 3 · OVERLAY DYNAMIQUE</span></div>{layoutEditorOpen && <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button>}</div>
+              <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
+                {selected.video_url
+                  ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${selected.video_url}`} videoSrc={selected.video_url} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                  : stepYoutubeUrl
+                    ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                    : <div className="video-empty"><Play size={28} /><b>Aucune vidéo disponible pour l’overlay</b><span>Associe une vidéo de session pour prévisualiser l’incrustation.</span></div>}
+                <div className="video-meta"><span><Gauge size={13} /> Vidéo de session · aperçu de l’incrustation</span><span><Activity size={13} /> Overlay dynamique MyChron</span></div>
+              </div><div className="overlay-workspace-controls"><div className="overlay-live-readouts" aria-label="Télémétrie de l’overlay">
+                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
+              </div></div></div>
               <div className="overlay-layout-editor rounded-b-xl border-t border-[#292d27] bg-[#141612]">
                 <div className="overlay-layout-heading">
-                  <div><b>ÉTAPE 3 · OVERLAY DYNAMIQUE</b><span>Place les données MyChron sur l’image et vérifie leur synchronisation avec la vidéo.</span><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
+                  <div><b>CONFIGURATION DE L’INCRUSTATION</b><span>Place les données MyChron sur la vidéo de session.</span><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
                   <button className="secondary small" onClick={() => setLayoutEditorOpen(value => !value)}>{layoutEditorOpen ? 'Fermer l’éditeur' : 'Configurer l’overlay'}</button>
                 </div>
                 {layoutEditorOpen && <>
