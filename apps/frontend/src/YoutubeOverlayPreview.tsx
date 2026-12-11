@@ -7,8 +7,8 @@ type YoutubeApi = { Player: new (element: HTMLElement, options: Record<string, u
 let apiPromise: Promise<YoutubeApi> | null = null;
 
 export const DEFAULT_OVERLAY_LAYOUT: OverlayWidget[] = [
-  { id: 'speed', metric: 'speed', x: 42, y: 860, width: 310, height: 150, size: 70, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
-  { id: 'rpm', metric: 'rpm', x: 370, y: 870, width: 300, height: 130, size: 52, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
+  { id: 'speed', metric: 'speed', x: 42, y: 840, width: 310, height: 190, size: 70, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: 'gauge' },
+  { id: 'rpm', metric: 'rpm', x: 370, y: 870, width: 330, height: 150, size: 52, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'gauge' },
   { id: 'gear', metric: 'gear', x: 700, y: 890, width: 150, height: 110, size: 56, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
   { id: 'lap', metric: 'lap', x: 1510, y: 60, width: 220, height: 100, size: 42, color: '#ffffff', visible: true, show_label: true, show_unit: false, background: true, variant: 'value' },
   { id: 'lap_time', metric: 'lap_time', x: 1510, y: 175, width: 300, height: 105, size: 40, color: '#d8ff69', visible: true, show_label: true, show_unit: true, background: true, variant: 'value' },
@@ -158,10 +158,31 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
         const parsed = Number(plain);
         return Number.isFinite(parsed) ? parsed : 0;
       })();
+      const gaugeRatio = gaugeMax ? Math.max(0, Math.min(1, numericValue / gaugeMax)) : 0;
+      const speedNeedleAngle = -135 + gaugeRatio * 270;
       return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66` }}>
         {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
-        {widget.variant === 'gauge' && gaugeMax && <div className="karting-gauge-track" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, numericValue / gaugeMax * 100))}%`, background: widget.color }} /></div>}
-        <strong>{rawValue}</strong>
+        {widget.variant === 'gauge' && widget.metric === 'speed' && <div className="flex min-h-0 flex-1 items-center gap-[5%]" aria-hidden="true">
+          <svg className="h-full max-h-[6em] min-w-0 flex-1 overflow-visible" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" strokeOpacity=".18" strokeWidth="6" strokeDasharray="184 245" transform="rotate(135 50 50)" />
+            <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${184 * gaugeRatio} 245`} transform="rotate(135 50 50)" className="transition-[stroke-dasharray] duration-150" />
+            <line x1="50" y1="50" x2="50" y2="18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" transform={`rotate(${speedNeedleAngle} 50 50)`} className="transition-transform duration-150" />
+            <circle cx="50" cy="50" r="4" fill="currentColor" />
+          </svg>
+          <strong className="min-w-0 flex-1 text-right">{rawValue}</strong>
+        </div>}
+        {widget.variant === 'gauge' && widget.metric === 'rpm' && <>
+          <strong>{rawValue}</strong>
+          <div className="flex h-[.38em] min-h-[4px] gap-[.12em]" aria-hidden="true">
+            {Array.from({ length: 16 }, (_, index) => <i key={index} className="flex-1 rounded-sm transition-colors duration-100" style={{ background: gaugeRatio >= (index + 1) / 16 ? (index >= 13 ? '#ff5a47' : widget.color) : `${widget.color}28` }} />)}
+          </div>
+          <span className="flex justify-between opacity-70"><span>0</span><span>16 000 tr/min</span></span>
+        </>}
+        {widget.variant === 'gauge' && widget.metric !== 'speed' && widget.metric !== 'rpm' && <>
+          <strong>{rawValue}</strong>
+          {gaugeMax && <div className="h-[.24em] min-h-[3px] overflow-hidden rounded-full bg-white/20" aria-hidden="true"><i className="block h-full rounded-full transition-[width] duration-150" style={{ width: `${gaugeRatio * 100}%`, background: widget.color }} /></div>}
+        </>}
+        {widget.variant !== 'gauge' && <strong>{rawValue}</strong>}
         {editable && <>
           <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {
             const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
