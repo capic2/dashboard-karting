@@ -286,63 +286,6 @@ function MediaWorkflow({ connected, onConnect, onToast, children }: { connected:
   </>;
 }
 
-function GlobalOverlayLayoutEditor({ layout, onLayoutChange, mainVideoSource, onMainVideoSourceChange, selected, youtubeUrl, telemetryPoints, offsetSeconds, onTelemetryValues, saving, onSave }: {
-  layout: OverlayWidget[];
-  onLayoutChange: (layout: OverlayWidget[]) => void;
-  mainVideoSource: NonNullable<KartingSession['main_video_source']>;
-  onMainVideoSourceChange: (source: NonNullable<KartingSession['main_video_source']>) => void;
-  selected: KartingSession | null;
-  youtubeUrl: string;
-  telemetryPoints: import('./api').TelemetryPoint[];
-  offsetSeconds: number;
-  onTelemetryValues: (values: Record<string, number | string>) => void;
-  saving: boolean;
-  onSave: () => void;
-}) {
-  const [newMetric, setNewMetric] = useState('');
-  const localVideo = Boolean(selected?.video_url);
-  const useLocal = mainVideoSource === 'session' || (mainVideoSource === 'auto' && localVideo);
-  const useYoutube = mainVideoSource === 'youtube' || (mainVideoSource === 'auto' && !localVideo);
-  const hasPreview = useLocal ? localVideo : useYoutube && Boolean(youtubeUrl);
-  const updateWidget = (id: string, updates: Partial<OverlayWidget>) => onLayoutChange(layout.map(widget => widget.id === id ? { ...widget, ...updates } : widget));
-
-  return <section className="grid gap-4">
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><div className="font-mono text-[9px] tracking-[.13em] text-[#b9da61]">CONFIGURATION · TÉLÉMÉTRIE</div><h1 className="m-0 mt-1 text-2xl font-bold text-[#e8ecdf]">Layout global</h1><p className="m-0 mt-1 max-w-2xl text-xs text-[#92988c]">Ce layout est le défaut partagé par les runs. Une session peut le remplacer depuis son étape Overlay dynamique.</p></div>
-      <button className="primary" onClick={onSave} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : <Save size={15} />} {saving ? 'Enregistrement…' : 'Enregistrer le layout global'}</button>
-    </header>
-    <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.8fr)]">
-      <div className="overflow-hidden rounded-xl border border-[#2a2e29] bg-[#090a09]">
-        {hasPreview && selected
-          ? <YoutubeOverlayPreview key={`global-layout-${mainVideoSource}-${selected.id}-${useLocal ? selected.video_url : youtubeUrl}`} videoSrc={useLocal ? selected.video_url ?? undefined : undefined} url={useYoutube && !useLocal ? youtubeUrl : undefined} points={telemetryPoints} offsetSeconds={offsetSeconds} layout={layout} editable showOverlay onLayoutChange={onLayoutChange} onTelemetryValues={onTelemetryValues} />
-          : <div className="grid aspect-video place-content-center gap-2 p-6 text-center text-[#92988c]"><Film className="mx-auto text-[#b9da61]" size={28} /><b className="text-sm text-[#e8ecdf]">Aucune vidéo pour l’aperçu</b><span className="text-xs">Associe une vidéo à un run pour déplacer les instruments sur l’image.</span></div>}
-        <div className="flex items-center justify-between gap-3 border-t border-[#292d27] px-4 py-3 font-mono text-[9px] text-[#92988c]"><span>{useLocal ? 'Vidéo embarquée du run' : 'Source YouTube'} · aperçu</span><span>{telemetryPoints.length ? `${telemetryPoints.length.toLocaleString('fr-FR')} points MyChron` : 'Télémétrie indisponible'}</span></div>
-      </div>
-      <aside className="grid content-start gap-3 rounded-xl border border-[#2a2e29] bg-[#141612] p-4">
-        <label className="grid gap-2"><span className="font-mono text-[9px] tracking-[.1em] text-[#b9da61]">VIDÉO PRINCIPALE DU LAYOUT</span><select className="min-w-0 rounded-md border border-[#343a32] bg-[#111310] px-3 py-2 text-xs text-[#dce1d7]" value={mainVideoSource} onChange={event => onMainVideoSourceChange(event.target.value as NonNullable<KartingSession['main_video_source']>)}><option value="auto">Automatique · vidéo locale puis YouTube</option><option value="session">Vidéo embarquée du run</option><option value="youtube">Source YouTube du run</option></select></label>
-        <div className="rounded-lg border border-[#2a2e29] bg-[#101210] p-3 text-[11px] leading-5 text-[#92988c]">L’aperçu et le rendu reprennent cette source, les positions et les styles. Le calage temporel reste propre à chaque run.</div>
-        <label className="grid gap-2"><span className="font-mono text-[9px] tracking-[.1em] text-[#92988c]">AJOUTER UNE MESURE</span><select className="min-w-0 rounded-md border border-[#343a32] bg-[#111310] px-3 py-2 text-xs text-[#dce1d7]" value={newMetric} onChange={event => {
-          const metric = event.target.value;
-          setNewMetric('');
-          if (!metric || layout.some(widget => widget.metric === metric)) return;
-          onLayoutChange([...layout, { id: `${metric}-${Date.now()}`, metric, x: 120, y: 120 + layout.length * 72, width: 280, height: 110, size: 40, color: '#ffffff', visible: true, show_label: true, show_unit: true, background: true, variant: metric === 'speed' ? 'speedometer' : metric === 'rpm' ? 'bar' : 'value' }]);
-        }}><option value="">Sélectionner…</option>{OVERLAY_METRICS.filter(metric => !layout.some(widget => widget.metric === metric.id)).map(metric => <option key={metric.id} value={metric.id}>{metric.label}</option>)}</select></label>
-        <button className="text-left text-[10px] text-[#b9da61] hover:underline" onClick={() => onLayoutChange(DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })))}>Réinitialiser le layout</button>
-      </aside>
-    </div>
-    <div className="grid gap-2">
-      {layout.map(widget => <div key={widget.id} className="grid gap-3 rounded-lg border border-[#2a2e29] bg-[#141612] p-3 sm:grid-cols-2 xl:grid-cols-4">
-        <label className="grid gap-1 text-[9px] text-[#92988c]"><span>MESURE</span><select className="rounded border border-[#343a32] bg-[#111310] p-2 text-xs text-[#dce1d7]" value={widget.metric} onChange={event => updateWidget(widget.id, { metric: event.target.value })}>{OVERLAY_METRICS.map(metric => <option key={metric.id} value={metric.id}>{metric.label}</option>)}</select></label>
-        <label className="grid gap-1 text-[9px] text-[#92988c]"><span>STYLE</span><select className="rounded border border-[#343a32] bg-[#111310] p-2 text-xs text-[#dce1d7]" value={widget.variant ?? 'value'} onChange={event => updateWidget(widget.id, { variant: event.target.value as OverlayWidget['variant'] })}><option value="value">Valeur</option><option value="speedometer">Compteur</option><option value="arc">Arc</option><option value="radial">Radial</option><option value="digital">Numérique</option><option value="compass">Boussole</option><option value="bar">Barre</option><option value="chart">Graphique</option><option value="asi">Jauge segmentée</option></select></label>
-        {(['x', 'y', 'width', 'height', 'size'] as const).map(key => <label key={key} className="grid gap-1 text-[9px] text-[#92988c]"><span>{{ x: 'X', y: 'Y', width: 'LARGEUR', height: 'HAUTEUR', size: 'TAILLE' }[key]}</span><input className="rounded border border-[#343a32] bg-[#111310] p-2 text-xs text-[#dce1d7]" type="number" min={key === 'size' ? 8 : 0} max={{ x: 1920, y: 1080, width: 900, height: 360, size: 128 }[key]} value={widget[key] ?? (key === 'width' ? 280 : key === 'height' ? 110 : key === 'size' ? 40 : 0)} onChange={event => updateWidget(widget.id, { [key]: Number(event.target.value) })} /></label>)}
-        <label className="grid gap-1 text-[9px] text-[#92988c]"><span>COULEUR</span><input className="h-9 w-full rounded border border-[#343a32] bg-[#111310] p-1" type="color" value={widget.color} onChange={event => updateWidget(widget.id, { color: event.target.value })} /></label>
-        {(['visible', 'show_label', 'show_unit', 'background'] as const).map(key => <label key={key} className="flex items-center gap-2 text-[10px] text-[#c9d0c3]"><input type="checkbox" checked={widget[key] !== false} disabled={key === 'visible' && widget.visible && layout.filter(item => item.visible).length <= 1} onChange={event => updateWidget(widget.id, { [key]: event.target.checked })} />{{ visible: 'Visible', show_label: 'Libellé', show_unit: 'Unité', background: 'Fond' }[key]}</label>)}
-        <button className="text-left text-[10px] text-[#f46a59] hover:underline" disabled={layout.length <= 1} onClick={() => onLayoutChange(layout.filter(item => item.id !== widget.id))}>Supprimer la mesure</button>
-      </div>)}
-    </div>
-  </section>;
-}
-
 function App() {
   const [user, setUser] = useState<string | null>(null);
   const [sessions, setSessions] = useState<KartingSession[]>([]);
@@ -377,7 +320,6 @@ function App() {
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [activeSessionTab, setActiveSessionTab] = useState<'summary' | 'video'>('summary');
-  const [activeView, setActiveView] = useState<'sessions' | 'global-layout'>('sessions');
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
   const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
 
@@ -477,7 +419,7 @@ function App() {
       }
     }).finally(() => { if (active) setTelemetryLoading(false); });
     return () => { active = false; };
-  }, [selected?.id, selected?.csv_path, selected?.osv_paths.join('|')]);
+  }, [selected?.id, selected?.csv_path]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -545,30 +487,6 @@ function App() {
     finally { setSavingOverlay(false); }
   }
 
-  async function openGlobalLayoutPage() {
-    setActiveView('global-layout');
-    setLayoutScope('global');
-    try {
-      const saved = await api.globalOverlayLayout();
-      const normalized = { ...saved, overlay_layout: saved.overlay_layout?.length ? saved.overlay_layout : DEFAULT_OVERLAY_LAYOUT.map(widget => ({ ...widget })) };
-      setGlobalOverlayLayout(normalized);
-      setOverlayLayout(normalized.overlay_layout.map(widget => ({ ...widget })));
-      setLayoutId(normalized.layout_id);
-      setMainVideoSource(normalized.main_video_source);
-    } catch (error) { setToast((error as Error).message); }
-  }
-
-  async function saveGlobalLayoutOnly() {
-    setSavingOverlay(true);
-    try {
-      const saved = await api.saveGlobalOverlayLayout({ layout_id: layoutId, overlay_layout: overlayLayout, main_video_source: mainVideoSource });
-      setGlobalOverlayLayout(saved);
-      setOverlayLayout(saved.overlay_layout);
-      setToast('Layout global enregistré');
-    } catch (error) { setToast((error as Error).message); }
-    finally { setSavingOverlay(false); }
-  }
-
   async function deleteSession(session: KartingSession) {
     const title = session.title.replaceAll('_', ' ');
     if (!window.confirm(`Supprimer le run « ${title} » ? Le CSV importé et le rendu local seront supprimés. Les fichiers source du NAS et une éventuelle vidéo YouTube resteront en place.`)) return;
@@ -624,8 +542,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><FlagIcon /></div><div><b>GRIDLINE</b><span>KARTING LAB</span></div></div>
       <div className="side-label">ESPACE DE TRAVAIL</div>
-      <button className={`nav-item ${activeView === 'sessions' ? 'active' : ''} max-[820px]:!flex max-[820px]:justify-center max-[820px]:text-[0px] max-[820px]:px-3 max-[820px]:py-3`} onClick={() => setActiveView('sessions')} aria-label="Sessions"><Activity size={17} /> Sessions <span className="nav-count">{sessions.length}</span></button>
-      <button className={`nav-item ${activeView === 'global-layout' ? 'active' : ''} max-[820px]:!flex max-[820px]:justify-center max-[820px]:text-[0px] max-[820px]:px-3 max-[820px]:py-3`} onClick={() => void openGlobalLayoutPage()} aria-label="Layout global"><Gauge size={17} /> Layout global</button>
+      <button className="nav-item active"><Activity size={17} /> Sessions <span className="nav-count">{sessions.length}</span></button>
       <div className="sidebar-spacer" />
       <div className="integrations">
         <div className="integration-head"><span>INTÉGRATIONS</span><Settings2 size={14} /></div>
@@ -636,8 +553,8 @@ function App() {
     </aside>
 
     <main className="main-area min-w-0 flex-1">
-      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>{activeView === 'sessions' ? 'SESSIONS' : 'LAYOUT GLOBAL'}</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
-      {activeView === 'sessions' ? <div className="content-wrap">
+      <header className="topbar"><div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>SESSIONS</strong></div><div className="topbar-right"><div className="system-status"><span className="live-dot" /> MEDIA SERVER ONLINE</div><button className="icon-button top-user" title="Rafraîchir" onClick={load}><RefreshCw size={16} /></button></div></header>
+      <div className="content-wrap">
         <section className="page-heading"><div><div className="eyebrow">ANALYSE VIDÉO · KARTING</div><h1>Sessions <span>de piste.</span></h1><p>Importe tes runs MyChron, puis associe les médias pour préparer tes vidéos.</p></div><div className="heading-actions"><button className="primary" onClick={() => csvInput.current?.click()} disabled={importBusy}>{importBusy ? <LoaderCircle className="spin" size={17} /> : <Upload size={16} />} Importer un CSV</button><input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} /></div></section>
         <section className="stat-row">
           <div className="stat-card"><span className="stat-icon"><Film size={16} /></span><div><small>RUNS IMPORTÉS</small><strong>{String(sessions.length).padStart(2, '0')}</strong></div><span className="stat-foot">dans la bibliothèque</span></div>
@@ -711,7 +628,7 @@ function App() {
                 <div className="video-meta"><span><Gauge size={13} /> {overlayUsesLocalVideo ? 'Vidéo embarquée du run' : 'Source YouTube'} · aperçu de l’incrustation</span><span><Activity size={13} /> Overlay dynamique MyChron</span></div>
               </div><div className="overlay-workspace-controls"><div className="overlay-live-readouts" aria-label="Télémétrie de l’overlay">
                 {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
-              </div>{telemetryLoading && <p className="m-0 px-3 pb-3 text-[10px] text-[#92988c]">Chargement des données MyChron…</p>}{telemetryError && <p className="m-0 px-3 pb-3 text-[10px] text-[#f2b84b]">{telemetryError}</p>}</div></div>
+              </div></div></div>
               <div className="overlay-layout-editor rounded-b-xl border-t border-[#292d27] bg-[#141612]">
                 <div className="overlay-layout-heading">
                   <div><b>CONFIGURATION DE L’INCRUSTATION</b><span>Place les données MyChron sur la vidéo choisie dans le layout.</span><span>La prévisualisation et la vidéo exportée utilisent les mêmes mesures et positions.</span></div>
@@ -783,7 +700,7 @@ function App() {
           </div> : <div className="panel detail-empty"><div className="empty-graphic"><Film size={28} /></div><h2>Ta prochaine session commence ici.</h2><p>Importe le CSV MyChron du run pour commencer.</p><button className="primary" onClick={() => csvInput.current?.click()}><Upload size={15} /> Importer un CSV</button></div>}
         </section>
         <footer className="page-footer"><span>GRIDLINE <i>·</i> SESSION CONTROL</span><span>VIDEO PIPELINE <b className="footer-on">● ONLINE</b></span></footer>
-      </div> : <div className="content-wrap"><GlobalOverlayLayoutEditor layout={overlayLayout} onLayoutChange={setOverlayLayout} mainVideoSource={mainVideoSource} onMainVideoSourceChange={setMainVideoSource} selected={selected} youtubeUrl={youtubeSourceUrl} telemetryPoints={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} onTelemetryValues={handlePreviewTelemetry} saving={savingOverlay} onSave={() => void saveGlobalLayoutOnly()} /></div>}
+      </div>
     </main>
     {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{uploadSourceUrl ? 'Exporter et publier' : 'Préparer l’envoi'}</h2><p className="modal-sub">{uploadSourceUrl ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={() => upload(uploadSourceUrl)}><Upload size={15} /> {uploadSourceUrl ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
     {appVersion && <VersionBadge appVersion={appVersion} />}
