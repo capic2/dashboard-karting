@@ -25,9 +25,9 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
 from .media import VIDEO_SUFFIXES, mychron_metadata, relative_path, resolve_media_path, serialize_session
-from .models import KartingSession, MediaYoutubeUpload
+from .models import GlobalOverlayLayout, KartingSession, MediaYoutubeUpload
 from .queueing import redis_connection, render_queue, youtube_queue
-from .schemas import LoginRequest, MediaVideoDeleteRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
+from .schemas import GlobalOverlayLayoutUpdate, LoginRequest, MediaVideoDeleteRequest, MediaYouTubeUploadRequest, RenderRequest, SessionDetailsUpdate, SourceUpdate, VideoOverlayUpdate, YouTubeUploadRequest
 from .security import AuthUser, issue_token, verify_password
 from .youtube import delete_video as delete_youtube_video, finish_authorization, is_connected, save_download_cookies, start_authorization
 from .timeutils import format_gpx_datetime, parse_gpx_datetime
@@ -42,6 +42,7 @@ with engine.begin() as connection:
         ("run_at", "VARCHAR(40)"),
         ("track", "VARCHAR(255)"),
         ("youtube_source_url", "VARCHAR(512)"),
+        ("main_video_source", "VARCHAR(16)"),
         ("layout_id", "VARCHAR(255) NOT NULL DEFAULT 'layout_karting_1080.xml'"),
         ("overlay_layout_json", "TEXT"),
         ("gpx_offset_seconds", "FLOAT NOT NULL DEFAULT 0"),
@@ -431,23 +432,60 @@ def update_video_overlay(
 
         if not youtube_video_id(payload.youtube_source_url):
             raise HTTPException(status_code=400, detail="Saisissez une URL de vidéo YouTube valide")
-    if Path(payload.layout_id).name != payload.layout_id or not payload.layout_id.endswith(".xml"):
-        raise HTTPException(status_code=400, detail="Layout invalide")
-    layout_path = Path(__file__).parent / "layouts" / payload.layout_id
-    if not layout_path.is_file():
-        raise HTTPException(status_code=400, detail="Layout introuvable")
     session.youtube_source_url = payload.youtube_source_url or None
-    session.layout_id = payload.layout_id
+    if "main_video_source" in payload.model_fields_set:
+        session.main_video_source = payload.main_video_source
+    if payload.layout_id is not None:
+        if Path(payload.layout_id).name != payload.layout_id or not payload.layout_id.endswith(".xml"):
+            raise HTTPException(status_code=400, detail="Layout invalide")
+        if not (Path(__file__).parent / "layouts" / payload.layout_id).is_file():
+            raise HTTPException(status_code=400, detail="Layout introuvable")
+        session.layout_id = payload.layout_id
     from .overlay_layout import validate_overlay_layout
 
-    try:
-        session.overlay_layout_json = json.dumps(validate_overlay_layout(payload.overlay_layout))
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if payload.overlay_layout is not None:
+        try:
+            session.overlay_layout_json = json.dumps(validate_overlay_layout(payload.overlay_layout)) if payload.overlay_layout else None
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     session.gpx_offset_seconds = payload.gpx_offset_seconds
     session.updated_at = datetime.now(timezone.utc)
     db.commit()
     return serialize_session(session)
+
+
+@app.get("/api/overlay/layout/default")
+def get_global_overlay_layout(_user: str = AuthUser, db: Session = Depends(get_db)):
+    saved = db.get(GlobalOverlayLayout, "default")
+    return {
+        "layout_id": saved.layout_id if saved else "layout_karting_1080.xml",
+        "overlay_layout": json.loads(saved.overlay_layout_json) if saved else [],
+        "main_video_source": saved.main_video_source if saved else "auto",
+    }
+
+
+@app.put("/api/overlay/layout/default")
+def save_global_overlay_layout(payload: GlobalOverlayLayoutUpdate, _user: str = AuthUser, db: Session = Depends(get_db)):
+    if Path(payload.layout_id).name != payload.layout_id or not payload.layout_id.endswith(".xml"):
+        raise HTTPException(status_code=400, detail="Layout invalide")
+    if not (Path(__file__).parent / "layouts" / payload.layout_id).is_file():
+        raise HTTPException(status_code=400, detail="Layout introuvable")
+    from .overlay_layout import validate_overlay_layout
+
+    try:
+        overlay_layout = validate_overlay_layout(payload.overlay_layout)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    saved = db.get(GlobalOverlayLayout, "default")
+    if saved is None:
+        saved = GlobalOverlayLayout(id="default")
+        db.add(saved)
+    saved.layout_id = payload.layout_id
+    saved.overlay_layout_json = json.dumps(overlay_layout)
+    saved.main_video_source = payload.main_video_source
+    saved.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return get_global_overlay_layout(_user, db)
 
 
 @app.get("/api/overlay/layouts")
@@ -462,6 +500,10 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
     csv_file = resolve_media_path(session.csv_path)
     if not csv_file:
         raise HTTPException(status_code=409, detail="Associez un CSV MyChron")
+    osv_paths = json.loads(session.osv_paths or "[]")
+    osv_file = resolve_media_path(osv_paths[0] if osv_paths else None)
+    if not osv_file:
+        raise HTTPException(status_code=409, detail="Associez un fichier OSV pour charger la télémétrie")
     converter_path = settings.overlay_root / "mychron_to_gpx.py"
     if not converter_path.is_file():
         raise HTTPException(status_code=503, detail="Convertisseur MyChron indisponible")
@@ -476,6 +518,7 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
             _, count = module.mychron_to_gpx(
                 str(csv_file),
                 str(gpx_path),
+                osv_file=str(osv_file),
             )
         except Exception as exc:
             raise HTTPException(status_code=422, detail=f"Lecture télémétrie impossible: {exc}") from exc
@@ -520,7 +563,10 @@ def session_telemetry(session_id: str, _user: str = AuthUser, db: Session = Depe
 @app.post("/api/sessions/{session_id}/render")
 def queue_render(session_id: str, payload: RenderRequest = RenderRequest(), _user: str = AuthUser, db: Session = Depends(get_db)):
     session = get_session(db, session_id)
-    if not ((session.video_path or session.youtube_source_url) and session.csv_path and json.loads(session.osv_paths or "[]")):
+    global_layout = db.get(GlobalOverlayLayout, "default")
+    main_video_source = session.main_video_source or (global_layout.main_video_source if global_layout else "auto")
+    has_video = session.video_path if main_video_source == "session" else session.youtube_source_url if main_video_source == "youtube" else session.video_path or session.youtube_source_url
+    if not (has_video and session.csv_path and json.loads(session.osv_paths or "[]")):
         raise HTTPException(status_code=400, detail="Associez une vidéo YouTube ou locale, un CSV MyChron et un OSV")
     if session.render_status in {"queued", "processing"}:
         raise HTTPException(status_code=409, detail="Un rendu est déjà en cours")
