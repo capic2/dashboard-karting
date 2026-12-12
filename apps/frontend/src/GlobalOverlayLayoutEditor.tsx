@@ -80,14 +80,36 @@ export function GlobalOverlayLayoutEditor({ layout, onLayoutChange, mainVideoSou
     setSelectedId(copy.id);
   };
   const exportLayout = () => {
-    const blob = new Blob([JSON.stringify({ version: 1, layout_id: 'layout_karting_1080.xml', main_video_source: mainVideoSource, overlay_layout: layout }, null, 2)], { type: 'application/json' });
+    const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const widgets = layout.map(widget => `  <widget id="${escapeXml(widget.id)}" metric="${escapeXml(widget.metric)}" x="${widget.x}" y="${widget.y}" width="${widget.width ?? 280}" height="${widget.height ?? 110}" size="${widget.size}" color="${escapeXml(widget.color)}" visible="${widget.visible}" show_label="${widget.show_label !== false}" show_unit="${widget.show_unit !== false}" background="${widget.background !== false}" variant="${widget.variant ?? 'value'}" />`).join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<karting-overlay-layout version="1" main_video_source="${mainVideoSource}">\n${widgets}\n</karting-overlay-layout>`;
+    const blob = new Blob([xml], { type: 'application/xml' });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href = url; link.download = 'karting-overlay-layout.json'; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement('a'); link.href = url; link.download = 'telemetry-layout-default.xml'; link.click(); URL.revokeObjectURL(url);
   };
   const importLayout = async (file?: File) => {
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as { overlay_layout?: OverlayWidget[]; layout?: OverlayWidget[]; main_video_source?: KartingSession['main_video_source'] };
+      const content = await file.text();
+      let parsed: { overlay_layout?: OverlayWidget[]; layout?: OverlayWidget[]; main_video_source?: KartingSession['main_video_source'] };
+      if (file.name.toLowerCase().endsWith('.json')) {
+        parsed = JSON.parse(content) as typeof parsed;
+      } else {
+        const document = new DOMParser().parseFromString(content, 'application/xml');
+        if (document.querySelector('parsererror') || document.documentElement.tagName !== 'karting-overlay-layout') throw new Error('Fichier XML de layout invalide');
+        parsed = {
+          main_video_source: document.documentElement.getAttribute('main_video_source') as KartingSession['main_video_source'],
+          overlay_layout: Array.from(document.querySelectorAll('widget')).map(node => ({
+            id: node.getAttribute('id') ?? '', metric: node.getAttribute('metric') ?? '',
+            x: Number(node.getAttribute('x')), y: Number(node.getAttribute('y')),
+            width: Number(node.getAttribute('width')), height: Number(node.getAttribute('height')),
+            size: Number(node.getAttribute('size')), color: node.getAttribute('color') ?? '#ffffff',
+            visible: node.getAttribute('visible') !== 'false', show_label: node.getAttribute('show_label') !== 'false',
+            show_unit: node.getAttribute('show_unit') !== 'false', background: node.getAttribute('background') !== 'false',
+            variant: node.getAttribute('variant') as OverlayWidget['variant'],
+          })),
+        };
+      }
       const imported = parsed.overlay_layout ?? parsed.layout;
       if (!Array.isArray(imported) || !imported.length || imported.some(item => !item.id || !item.metric || !Number.isFinite(item.x) || !Number.isFinite(item.y))) throw new Error('Fichier de layout invalide');
       changeLayout(imported);
@@ -116,7 +138,7 @@ export function GlobalOverlayLayoutEditor({ layout, onLayoutChange, mainVideoSou
         <button className="secondary small" onClick={() => setFullscreen(value => !value)}>{fullscreen ? <X size={14} /> : <Expand size={14} />}{fullscreen ? 'Quitter le plein écran' : 'Plein écran'}</button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="secondary small cursor-pointer"><FileUp size={14} /> Importer<input ref={importRef} className="sr-only" type="file" accept=".json,application/json" onChange={event => { void importLayout(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label>
+        <label className="secondary small cursor-pointer"><FileUp size={14} /> Importer<input ref={importRef} className="sr-only" type="file" accept=".xml,.json,application/xml,application/json" onChange={event => { void importLayout(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label>
         <button className="secondary small" onClick={exportLayout}><Download size={14} /> Exporter</button>
         <button className="secondary small" onClick={reset}><RotateCcw size={14} /> Réinitialiser</button>
       </div>

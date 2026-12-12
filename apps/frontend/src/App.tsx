@@ -11,6 +11,9 @@ import type { GlobalOverlayLayout } from './api';
 import { GlobalOverlayLayoutEditor as KartingGlobalOverlayLayoutEditor } from './GlobalOverlayLayoutEditor';
 const isBusy = (session: KartingSession) => ['queued', 'processing'].includes(session.render_status) || ['queued', 'uploading'].includes(session.youtube_status);
 const clientVersion = import.meta.env.VITE_APP_VERSION || '0.1.0';
+type AppView = 'sessions' | 'settings' | 'global-layout';
+const appViewFromPath = (path: string): AppView => path === '/settings/telemetry-layout' ? 'global-layout' : path === '/settings' ? 'settings' : 'sessions';
+const appPathForView = (view: AppView) => view === 'settings' ? '/settings' : view === 'global-layout' ? '/settings/telemetry-layout' : '/';
 
 function isNewerVersion(candidate: string, current: string) {
   const candidateParts = candidate.split('.').map(Number);
@@ -321,7 +324,12 @@ function App() {
   const [appVersion, setAppVersion] = useState<AppVersion | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [activeSessionTab, setActiveSessionTab] = useState<'summary' | 'video'>('summary');
-  const [activeView, setActiveView] = useState<'sessions' | 'settings' | 'global-layout'>('sessions');
+  const [activeView, setActiveViewState] = useState<AppView>(() => appViewFromPath(window.location.pathname));
+  const setActiveView = (view: AppView) => {
+    const path = appPathForView(view);
+    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    setActiveViewState(view);
+  };
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
   const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
 
@@ -428,6 +436,12 @@ function App() {
     if (params.get('youtube') === 'connected') { setToast('YouTube est connecté'); history.replaceState({}, '', '/'); load(); }
     if (params.get('youtube') === 'error') { setToast('La connexion YouTube a échoué'); history.replaceState({}, '', '/'); }
   }, [load]);
+
+  useEffect(() => {
+    const handlePopState = () => setActiveViewState(appViewFromPath(window.location.pathname));
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const filtered = useMemo(() => sessions
     .filter(item => item.title.toLowerCase().includes(search.toLowerCase()))
