@@ -64,6 +64,9 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
         group_name = str(item.get("group_name", "")).strip()
         if len(group_name) > 64:
             raise ValueError("Nom de groupe trop long")
+        name = str(item.get("name", "")).strip()
+        if len(name) > 100:
+            raise ValueError("Nom de widget trop long")
         normalized.append({
             "id": widget_id,
             "metric": metric,
@@ -78,6 +81,7 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
             "show_unit": item.get("show_unit", True) is not False,
             "background": item.get("background", True) is not False,
             "variant": item.get("variant") if item.get("variant") in _WIDGET_VARIANTS else "value",
+            "name": name or None,
             "group_name": group_name or None,
         })
     if normalized and not any(item["visible"] for item in normalized):
@@ -164,7 +168,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
                 "size": str(max(10, round(item["size"] * 0.28))),
                 "rgb": "212,223,202",
                 "name": f"label_{item['id']}",
-            }).text = METRIC_LABELS[item["metric"]]
+            }).text = item.get("name") or METRIC_LABELS[item["metric"]]
         attributes = {
             "type": "metric",
             "metric": metric,

@@ -102,7 +102,7 @@ function gaugePoint(angle: number, radius: number) {
   return { x: 50 + Math.cos(radians) * radius, y: 50 + Math.sin(radians) * radius };
 }
 
-function TelemetryInstrument({ metricId, variant = 'value', value, color }: { metricId: string; variant?: OverlayWidget['variant']; value: string; color: string }) {
+export function TelemetryInstrument({ metricId, variant = 'value', value, color }: { metricId: string; variant?: OverlayWidget['variant']; value: string; color: string }) {
   const legacyGauge = variant === 'gauge';
   const model = legacyGauge ? (metricId === 'speed' ? 'speedometer' : 'bar') : (variant ?? 'value');
   const number = Number(value.replace(/[^\d,.-]/g, '').replace(',', '.')) || 0;
