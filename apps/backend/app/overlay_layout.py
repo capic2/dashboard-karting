@@ -61,6 +61,9 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
         color = str(item.get("color", "#ffffff"))
         if not _COLOR.fullmatch(color):
             raise ValueError("Couleur de widget invalide")
+        group_name = str(item.get("group_name", "")).strip()
+        if len(group_name) > 64:
+            raise ValueError("Nom de groupe trop long")
         normalized.append({
             "id": widget_id,
             "metric": metric,
@@ -75,6 +78,7 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
             "show_unit": item.get("show_unit", True) is not False,
             "background": item.get("background", True) is not False,
             "variant": item.get("variant") if item.get("variant") in _WIDGET_VARIANTS else "value",
+            "group_name": group_name or None,
         })
     if normalized and not any(item["visible"] for item in normalized):
         raise ValueError("Le layout doit garder au moins un widget visible")
