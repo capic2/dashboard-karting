@@ -129,7 +129,7 @@ function TelemetryInstrument({ metricId, variant = 'value', value, color }: { me
 
 interface DragState { id: string; pointerId: number; mode: 'move' | 'resize'; startX: number; startY: number; x: number; y: number; width: number; height: number; canvasWidth: number; canvasHeight: number }
 
-export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, showOverlay = true, onLayoutChange, onTelemetryValues }: {
+export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, layout, editable = false, showOverlay = true, selectedWidgetId, onWidgetSelect, onLayoutChange, onTelemetryValues }: {
   url?: string;
   videoSrc?: string;
   points: TelemetryPoint[];
@@ -137,6 +137,8 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
   layout: OverlayWidget[];
   editable?: boolean;
   showOverlay?: boolean;
+  selectedWidgetId?: string;
+  onWidgetSelect?: (widgetId: string) => void;
   onLayoutChange?: (layout: OverlayWidget[]) => void;
   onTelemetryValues?: (values: Record<string, number | string>, videoSeconds: number) => void;
 }) {
@@ -181,7 +183,7 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
       const boxHeight = widget.height ?? widget.size + 42;
-      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66` }}>
+      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} onClick={editable ? () => onWidgetSelect?.(widget.id) : undefined} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66`, pointerEvents: editable ? 'auto' : 'none', outline: editable ? selectedWidgetId === widget.id ? '2px solid #38bdf8' : '1px dashed #d8ff69a8' : undefined }}>
         {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
         <TelemetryInstrument metricId={widget.metric} variant={widget.variant} value={rawValue} color={widget.color} />
         {editable && <>
