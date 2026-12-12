@@ -41,6 +41,7 @@ export interface OverlayWidget {
   show_unit?: boolean;
   background?: boolean;
   variant?: 'value' | 'gauge' | 'speedometer' | 'arc' | 'radial' | 'digital' | 'compass' | 'bar' | 'chart' | 'asi';
+  name?: string;
   group_name?: string;
 }
 
