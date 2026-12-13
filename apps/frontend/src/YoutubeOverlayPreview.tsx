@@ -143,17 +143,19 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
   onTelemetryValues?: (values: Record<string, number | string>, videoSeconds: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
   const localVideo = useRef<HTMLVideoElement>(null);
   const player = useRef<Player | null>(null);
   const drag = useRef<DragState | null>(null);
   const [videoSeconds, setVideoSeconds] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const id = url ? videoId(url) : null;
   useEffect(() => {
     let active = true;
     if (!host.current || !id) return;
     void youtubeApi().then(YT => {
       if (!active || !host.current) return;
-      player.current = new YT.Player(host.current, { videoId: id, width: '100%', height: '100%', playerVars: { rel: 0, modestbranding: 1 }, events: { onReady: () => { if (player.current) setVideoSeconds(player.current.getCurrentTime()); } } });
+      player.current = new YT.Player(host.current, { videoId: id, width: '100%', height: '100%', playerVars: { rel: 0, modestbranding: 1, fs: 0 }, events: { onReady: () => { if (player.current) setVideoSeconds(player.current.getCurrentTime()); } } });
     }).catch(() => undefined);
     const timer = window.setInterval(() => { if (player.current) setVideoSeconds(player.current.getCurrentTime()); }, 100);
     return () => { active = false; window.clearInterval(timer); player.current?.destroy(); player.current = null; };
@@ -161,6 +163,15 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
 
   const values = useMemo(() => interpolateValues(points, videoSeconds, offsetSeconds), [points, videoSeconds, offsetSeconds]);
   useEffect(() => onTelemetryValues?.(values, videoSeconds), [onTelemetryValues, values, videoSeconds]);
+  useEffect(() => {
+    const handleFullscreenChange = () => setIsFullscreen(document.fullscreenElement === preview.current);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement === preview.current) void document.exitFullscreen();
+    else if (preview.current?.requestFullscreen) void preview.current.requestFullscreen();
+  };
   const updatePosition = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
@@ -176,25 +187,28 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
     if (drag.current?.pointerId === event.pointerId) drag.current = null;
   };
   if (!id && !videoSrc) return <div className="video-empty"><b>URL YouTube invalide</b><span>Colle le lien complet d’une vidéo publique, non répertoriée ou accessible avec tes cookies.</span></div>;
-  return <div className={`youtube-overlay-preview ${editable ? 'layout-editing' : ''}`}>
-    {id ? <div ref={host} className="youtube-iframe-host" /> : <video ref={localVideo} className="youtube-local-video" controls preload="metadata" src={videoSrc} onTimeUpdate={event => setVideoSeconds(event.currentTarget.currentTime)} onSeeked={event => setVideoSeconds(event.currentTarget.currentTime)} />}
+  return <div ref={preview} className={`youtube-overlay-preview ${editable ? 'layout-editing' : ''}`} style={isFullscreen ? { position: 'fixed', zIndex: 10000, inset: 0, width: '100vw', height: '100dvh', maxWidth: 'none', maxHeight: 'none', aspectRatio: 'auto', display: 'grid', placeItems: 'center', overflow: 'visible', background: '#050606' } : { maxWidth: 'min(100%, 764.44px)', maxHeight: 'none', marginInline: 'auto' }}>
+    <div className="youtube-overlay-stage absolute inset-0" style={{ ...(isFullscreen ? { position: 'relative', inset: 'auto', width: 'min(100vw, 177.7778dvh)', height: 'min(100dvh, 56.25vw)' } : {}), containerType: 'inline-size' }}>
+    {id ? <div ref={host} className="youtube-iframe-host" /> : <video ref={localVideo} className="youtube-local-video absolute inset-0 h-full w-full object-contain" controls controlsList="nofullscreen" preload="metadata" src={videoSrc} onTimeUpdate={event => setVideoSeconds(event.currentTarget.currentTime)} onSeeked={event => setVideoSeconds(event.currentTarget.currentTime)} />}
     {(showOverlay || editable) && layout.filter(widget => widget.visible).map(widget => {
       const metric = OVERLAY_METRICS.find(item => item.id === widget.metric);
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
       const boxHeight = widget.height ?? widget.size + 42;
-      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} onClick={editable ? () => onWidgetSelect?.(widget.id) : undefined} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, textAlign: widget.text_align ?? 'left', borderColor: widget.background === false ? 'transparent' : `${widget.color}66`, pointerEvents: editable ? 'auto' : 'none', outline: editable ? selectedWidgetId === widget.id ? '2px solid #38bdf8' : '1px dashed #d8ff69a8' : undefined }}>
+      const x = Math.max(0, Math.min(1920 - boxWidth, widget.x));
+      const y = Math.max(0, Math.min(1080 - boxHeight, widget.y));
+      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} onClick={editable ? () => onWidgetSelect?.(widget.id) : undefined} style={{ left: `${x / 19.2}%`, top: `${y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, textAlign: widget.text_align ?? 'left', borderColor: widget.background === false ? 'transparent' : `${widget.color}66`, pointerEvents: editable ? 'auto' : 'none', outline: editable ? selectedWidgetId === widget.id ? '2px solid #38bdf8' : '1px dashed #d8ff69a8' : undefined }}>
         {widget.show_label !== false && <span>{widget.name || metric?.label || widget.metric}</span>}
         <TelemetryInstrument metricId={widget.metric} variant={widget.variant} value={rawValue} color={widget.color} />
         {editable && <>
           <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {
-            const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
+            const bounds = event.currentTarget.closest('.youtube-overlay-stage')?.getBoundingClientRect();
             if (!bounds) return;
             drag.current = { id: widget.id, mode: 'move', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: widget.x, y: widget.y, width: boxWidth, height: boxHeight, canvasWidth: bounds.width, canvasHeight: bounds.height };
             event.currentTarget.setPointerCapture(event.pointerId);
           }} onPointerMove={updatePosition} onPointerUp={stopDrag} onPointerCancel={stopDrag}>⠿</button>
           <button type="button" className="widget-resize-handle" aria-label={`Redimensionner ${metric?.label ?? widget.metric}`} onPointerDown={event => {
-            const bounds = event.currentTarget.closest('.youtube-overlay-preview')?.getBoundingClientRect();
+            const bounds = event.currentTarget.closest('.youtube-overlay-stage')?.getBoundingClientRect();
             if (!bounds) return;
             drag.current = { id: widget.id, mode: 'resize', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: widget.x, y: widget.y, width: boxWidth, height: boxHeight, canvasWidth: bounds.width, canvasHeight: bounds.height };
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -202,5 +216,7 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
         </>}
       </div>;
     })}
+    </div>
+    <button type="button" className="absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-md bg-black/70 text-lg text-white shadow hover:bg-black/90" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'} title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>{isFullscreen ? '⤢' : '⛶'}</button>
   </div>;
 }
