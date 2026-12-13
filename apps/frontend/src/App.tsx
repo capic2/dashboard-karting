@@ -522,7 +522,17 @@ function App() {
       const saved = await api.saveGlobalOverlayLayout({ layout_id: layoutId, overlay_layout: overlayLayout, main_video_source: mainVideoSource });
       setGlobalOverlayLayout(saved);
       setOverlayLayout(saved.overlay_layout);
-      setToast('Layout global enregistré');
+      if (selected && (selected.overlay_layout.length || selected.main_video_source !== null)) {
+        const updated = await api.videoOverlay(selected.id, {
+          youtube_source_url: selected.youtube_source_url,
+          main_video_source: null,
+          layout_id: null,
+          overlay_layout: [],
+          gpx_offset_seconds: selected.gpx_offset_seconds,
+        });
+        setSessions(rows => rows.map(row => row.id === updated.id ? updated : row));
+      }
+      setToast('Layout global enregistré et appliqué à ce run');
     } catch (error) { setToast((error as Error).message); }
     finally { setSavingOverlay(false); }
   }
