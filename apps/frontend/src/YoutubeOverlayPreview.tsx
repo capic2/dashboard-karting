@@ -183,8 +183,8 @@ export function YoutubeOverlayPreview({ url, videoSrc, points, offsetSeconds, la
       const rawValue = metricValue(values, widget.metric, widget.show_unit !== false);
       const boxWidth = widget.width ?? Math.max(180, widget.size * 3.2);
       const boxHeight = widget.height ?? widget.size + 42;
-      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} onClick={editable ? () => onWidgetSelect?.(widget.id) : undefined} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, borderColor: widget.background === false ? 'transparent' : `${widget.color}66`, pointerEvents: editable ? 'auto' : 'none', outline: editable ? selectedWidgetId === widget.id ? '2px solid #38bdf8' : '1px dashed #d8ff69a8' : undefined }}>
-        {widget.show_label !== false && <span>{metric?.label ?? widget.metric}</span>}
+      return <div key={widget.id} className={`dynamic-karting-widget ${widget.background === false ? 'transparent-widget' : ''}`} onClick={editable ? () => onWidgetSelect?.(widget.id) : undefined} style={{ left: `${widget.x / 19.2}%`, top: `${widget.y / 10.8}%`, width: `${boxWidth / 19.2}%`, height: `${boxHeight / 10.8}%`, fontSize: `clamp(11px, ${widget.size / 19.2}cqw, ${widget.size}px)`, color: widget.color, textAlign: widget.text_align ?? 'left', borderColor: widget.background === false ? 'transparent' : `${widget.color}66`, pointerEvents: editable ? 'auto' : 'none', outline: editable ? selectedWidgetId === widget.id ? '2px solid #38bdf8' : '1px dashed #d8ff69a8' : undefined }}>
+        {widget.show_label !== false && <span>{widget.name || metric?.label || widget.metric}</span>}
         <TelemetryInstrument metricId={widget.metric} variant={widget.variant} value={rawValue} color={widget.color} />
         {editable && <>
           <button type="button" className="widget-drag-handle" aria-label={`Déplacer ${metric?.label ?? widget.metric}`} onPointerDown={event => {

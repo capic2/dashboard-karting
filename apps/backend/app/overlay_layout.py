@@ -67,6 +67,9 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
         name = str(item.get("name", "")).strip()
         if len(name) > 100:
             raise ValueError("Nom de widget trop long")
+        text_align = item.get("text_align", "left")
+        if text_align not in {"left", "center", "right"}:
+            raise ValueError("Alignement du texte invalide")
         normalized.append({
             "id": widget_id,
             "metric": metric,
@@ -81,6 +84,7 @@ def validate_overlay_layout(layout: list[dict[str, Any]]) -> list[dict[str, Any]
             "show_unit": item.get("show_unit", True) is not False,
             "background": item.get("background", True) is not False,
             "variant": item.get("variant") if item.get("variant") in _WIDGET_VARIANTS else "value",
+            "text_align": text_align,
             "name": name or None,
             "group_name": group_name or None,
         })
@@ -167,6 +171,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
                 "y": str(y),
                 "size": str(max(10, round(item["size"] * 0.28))),
                 "rgb": "212,223,202",
+                "align": item["text_align"],
                 "name": f"label_{item['id']}",
             }).text = item.get("name") or METRIC_LABELS[item["metric"]]
         attributes = {
@@ -176,7 +181,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
             "size": str(item["size"]),
             "x": str(x),
             "y": str(y + max(8, round(item["size"] * (0.55 if item["show_label"] else 0.1)))),
-            "align": "left",
+            "align": item["text_align"],
             "name": f"karting_{item['id']}",
             "rgb": rgb,
         }
@@ -191,6 +196,7 @@ def overlay_layout_xml(layout: list[dict[str, Any]]) -> bytes:
                 "y": str(y + max(8, round(item["size"] * (0.55 if item["show_label"] else 0.1)))),
                 "size": str(max(10, round(item["size"] * 0.38))),
                 "rgb": rgb,
+                "align": item["text_align"],
                 "name": f"unit_{item['id']}",
             }).text = unit
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
