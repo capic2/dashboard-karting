@@ -311,7 +311,8 @@ function App() {
   const [telemetryPoints, setTelemetryPoints] = useState<import('./api').TelemetryPoint[]>([]);
   const [telemetryError, setTelemetryError] = useState('');
   const [telemetryLoading, setTelemetryLoading] = useState(false);
-  const [previewValues, setPreviewValues] = useState<Record<string, number | string>>({});
+  const [calibrationPreviewValues, setCalibrationPreviewValues] = useState<Record<string, number | string>>({});
+  const [overlayPreviewValues, setOverlayPreviewValues] = useState<Record<string, number | string>>({});
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [savingOverlay, setSavingOverlay] = useState(false);
@@ -331,7 +332,8 @@ function App() {
     setActiveViewState(view);
   };
   const selected = sessions.find(item => item.id === selectedId) ?? sessions[0] ?? null;
-  const handlePreviewTelemetry = useCallback((values: Record<string, number | string>) => setPreviewValues(values), []);
+  const handleCalibrationTelemetry = useCallback((values: Record<string, number | string>) => setCalibrationPreviewValues(values), []);
+  const handleOverlayTelemetry = useCallback((values: Record<string, number | string>) => setOverlayPreviewValues(values), []);
 
   useEffect(() => {
     if (!layoutEditorOpen) return;
@@ -643,12 +645,12 @@ function App() {
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">CALAGE VIDÉO</span></div><button className="icon-button" onClick={() => setToast('La vidéo de calage reste en lecture seule')} title="Informations fichier"><Settings2 size={16} /></button></div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
               {stepYoutubeUrl
-                ? <YoutubeOverlayPreview key={`calibration-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} showOverlay={false} onTelemetryValues={handlePreviewTelemetry} />
+                ? <YoutubeOverlayPreview key={`calibration-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} showOverlay={false} onTelemetryValues={handleCalibrationTelemetry} />
                 : <div className="video-empty"><Play size={28} /><b>Aucune vidéo YouTube disponible</b><span>Publie une vidéo depuis l’étape 1 pour préparer la session.</span></div>}
               <div className="video-meta"><span><Film size={13} /> Source YouTube · aperçu vidéo</span><span><Activity size={13} /> {telemetryPoints.length ? `${telemetryPoints.length} points MyChron` : 'Sync OSV + MyChron'}</span></div>
               </div><div className="overlay-workspace-controls">
               {stepYoutubeUrl && <div className="overlay-live-readouts" aria-label="Télémétrie synchronisée">
-                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
+                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(calibrationPreviewValues, metric)}</b></div>)}
               </div>}
               <div className="overlay-config">
                 <label><span>URL DE LA VIDÉO YOUTUBE · {mediaYoutubeUrl ? 'CHOISIE AUTOMATIQUEMENT' : 'SOURCE MANUELLE'}</span><input value={mediaYoutubeUrl || youtubeSourceUrl} onChange={event => setYoutubeSourceUrl(event.target.value)} readOnly={Boolean(mediaYoutubeUrl)} placeholder="https://www.youtube.com/watch?v=…" /></label>
@@ -662,13 +664,13 @@ function App() {
               <div className="video-toolbar"><div className="video-title"><span className="record-dot" /> <b>{selected.title.replaceAll('_', ' ')}</b><span className="chip">ÉTAPE 3 · OVERLAY DYNAMIQUE</span></div>{layoutEditorOpen && <button className="secondary small" onClick={() => setLayoutEditorOpen(false)}><X size={14} /> Fermer l’éditeur</button>}</div>
               <div className="overlay-workspace-grid"><div className="overlay-workspace-video">
                 {overlayUsesLocalVideo && selected.video_url
-                  ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${selected.video_url}`} videoSrc={selected.video_url} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                  ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${selected.video_url}`} videoSrc={selected.video_url} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handleOverlayTelemetry} />
                   : overlayUsesYoutubeVideo && stepYoutubeUrl
-                    ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handlePreviewTelemetry} />
+                    ? <YoutubeOverlayPreview key={`overlay-${selected.id}-${stepYoutubeUrl}`} url={stepYoutubeUrl} points={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} layout={overlayLayout} editable={layoutEditorOpen} showOverlay onLayoutChange={setOverlayLayout} onTelemetryValues={handleOverlayTelemetry} />
                     : <div className="video-empty"><Play size={28} /><b>Aucune vidéo disponible pour l’overlay</b><span>Associe une vidéo de session pour prévisualiser l’incrustation.</span></div>}
                 <div className="video-meta"><span><Gauge size={13} /> {overlayUsesLocalVideo ? 'Vidéo embarquée du run' : 'Source YouTube'} · aperçu de l’incrustation</span><span><Activity size={13} /> Overlay dynamique MyChron</span></div>
               </div><div className="overlay-workspace-controls"><div className="overlay-live-readouts" aria-label="Télémétrie de l’overlay">
-                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(previewValues, metric)}</b></div>)}
+                {['speed', 'rpm', 'gear', 'lap', 'lap_time', 'engine_temp'].map(metric => <div className="overlay-live-readout" key={metric}><span>{OVERLAY_METRICS.find(item => item.id === metric)?.label}</span><b>{displayTelemetryValue(overlayPreviewValues, metric)}</b></div>)}
               </div>{telemetryLoading && <p className="m-0 px-3 pb-3 text-[10px] text-[#92988c]">Chargement des données MyChron…</p>}{telemetryError && <p className="m-0 px-3 pb-3 text-[10px] text-[#f2b84b]">{telemetryError}</p>}</div></div>
               <div className="overlay-layout-editor rounded-b-xl border-t border-[#292d27] bg-[#141612]">
                 <div className="overlay-layout-heading">
@@ -749,7 +751,7 @@ function App() {
         </button>
       </div> : <div className="content-wrap">
         <button className="text-button mb-4" onClick={() => setActiveView('settings')}>← Retour aux paramètres</button>
-        <KartingGlobalOverlayLayoutEditor layout={overlayLayout} onLayoutChange={setOverlayLayout} mainVideoSource={mainVideoSource} onMainVideoSourceChange={setMainVideoSource} selected={selected} youtubeUrl={youtubeSourceUrl} telemetryPoints={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} onTelemetryValues={handlePreviewTelemetry} saving={savingOverlay} onSave={() => void saveGlobalLayoutOnly()} onBack={() => setActiveView('settings')} />
+        <KartingGlobalOverlayLayoutEditor layout={overlayLayout} onLayoutChange={setOverlayLayout} mainVideoSource={mainVideoSource} onMainVideoSourceChange={setMainVideoSource} selected={selected} youtubeUrl={youtubeSourceUrl} telemetryPoints={telemetryPoints} offsetSeconds={Number(overlayOffset) || 0} onTelemetryValues={handleOverlayTelemetry} saving={savingOverlay} onSave={() => void saveGlobalLayoutOnly()} onBack={() => setActiveView('settings')} />
       </div>}
     </main>
     {uploadOpen && selected && <div className="modal-backdrop" onClick={() => setUploadOpen(false)}><div className="upload-modal" onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setUploadOpen(false)}>×</button><div className="action-icon red"><SquarePlay size={19} /></div><div className="eyebrow">YOUTUBE · PUBLICATION</div><h2>{uploadSourceUrl ? 'Exporter et publier' : 'Préparer l’envoi'}</h2><p className="modal-sub">{uploadSourceUrl ? 'La vidéo YouTube source sera téléchargée, incrustée selon le layout et la synchronisation choisis, puis publiée sur la chaîne autorisée.' : 'La vidéo incrustée sera envoyée sur la chaîne autorisée.'}</p><label>Titre<input value={youtubeTitle} onChange={e => setYoutubeTitle(e.target.value)} maxLength={100} /></label><label>Description<textarea value={youtubeDescription} onChange={e => setYoutubeDescription(e.target.value)} rows={4} maxLength={5000} placeholder="Ajoute un contexte à ce run…" /></label><label>Visibilité<select value={youtubePrivacy} onChange={e => setYoutubePrivacy(e.target.value)}><option value="private">Privée</option><option value="unlisted">Non répertoriée</option><option value="public">Publique</option></select></label><div className="modal-actions"><button className="secondary" onClick={() => setUploadOpen(false)}>Annuler</button><button className="primary" onClick={() => upload(uploadSourceUrl)}><Upload size={15} /> {uploadSourceUrl ? 'Lancer l’export et l’envoi' : 'Mettre en file d’envoi'}</button></div></div></div>}
