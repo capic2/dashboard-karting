@@ -29,7 +29,7 @@ WORKDIR /app
 COPY apps/backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-ARG GOPRO_OVERLAY_REF=b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268
+ARG GOPRO_OVERLAY_REF=a4e73a30ffb21acc66eeb616a6a5b24ca1c9c3d7
 RUN git clone --filter=blob:none https://github.com/capic2/gopro-dashboard-overlay.git /opt/gopro-overlay \
     && git -C /opt/gopro-overlay checkout "${GOPRO_OVERLAY_REF}" \
     && pip install --no-cache-dir -e '/opt/gopro-overlay[cairo]'

@@ -40,7 +40,7 @@ corepack pnpm nx youtube-worker backend
 
 ## Notes
 
-- L’outil d’incrustation karting est épinglé à la révision `b4f0775c6e7e63b7ae2911ea08d8cd74b8dad268` du dépôt `capic2/gopro-dashboard-overlay`.
+- L’outil d’incrustation karting est épinglé à la révision `a4e73a30ffb21acc66eeb616a6a5b24ca1c9c3d7` du dépôt `capic2/gopro-dashboard-overlay`.
 - Le CSV MyChron et un OSV sont requis pour générer un rendu. Quand plusieurs OSV sont associés, le premier sert d’ancre d’horodatage pour le convertisseur MyChron.
 - Les rendus sont encodés en MP4 1080p avec le layout de télémétrie configuré dans l’espace vidéo.
 - La configuration du layout et le décalage MyChron sont enregistrés pour chaque session.
